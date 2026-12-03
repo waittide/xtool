@@ -1,0 +1,41 @@
+[workspace]
+
+[package]
+name = "xtool-app"
+version = "0.1.0"
+description = "XTool cross-platform desktop toolbox client powered by Tauri v2"
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "xtool_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "xtool-app"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow = "1"
+tauri = { version = "2", features = ["image-png"] }
+tauri-plugin-dialog = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+xtool-core = { path = "../../crates/xtool-core" }
+xtool-server = { path = "../../crates/xtool-server" }
+
+[features]
+default = []
+local-asr = ["xtool-server/local-asr"]
+mac-aarch = ["xtool-server/mac-aarch"]
+mac-x86_64 = ["xtool-server/mac-x86_64"]
+windows = ["xtool-server/windows"]
+linux = ["xtool-server/linux"]
+cuda = ["xtool-server/cuda"]
+
+[patch.crates-io]
+whisper-rs-sys = { path = "../../vendor/whisper-rs-sys" }
