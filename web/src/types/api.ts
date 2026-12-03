@@ -40,6 +40,7 @@ export interface UiPreferences {
   default_asr_provider: string
   default_local_asr_model: string
   default_local_ocr_model: string
+  default_remote_ocr_provider: string
   subtitle_export_mode: SubtitleExportMode
   subtitle_export_format: SubtitleFormat
 }
@@ -58,12 +59,20 @@ export interface LlmSourceConfig {
   top_k?: number | null
 }
 
+export interface LlmCapabilities {
+  text: boolean
+  vision: boolean
+  audio: boolean
+  reasoning: boolean
+}
+
 export interface LlmConfig {
   api_style: ApiStyle
   base_url: string
   api_key: string
   model: string
   source_id?: string | null
+  capabilities?: LlmCapabilities
   temperature?: number | null
   top_p?: number | null
   top_k?: number | null

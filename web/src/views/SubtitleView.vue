@@ -127,6 +127,9 @@ const sendProvider = ref('')
 
 const asrProviderNames = computed(() => Object.keys(store.asrProviders))
 const llmProviderNames = computed(() => Object.keys(store.llmProviders))
+const ocrLlmProviderNames = computed(() =>
+  store.visionLlmNames.length > 0 ? store.visionLlmNames : llmProviderNames.value,
+)
 const localAsrModels = computed(() => store.models.filter((m) => m.category === 'asr'))
 const localOcrModels = computed(() =>
   store.models.filter((m) => m.category === 'ocr' && m.role === 'rec'),
@@ -210,9 +213,9 @@ async function loadCurrent() {
   if (!localAsrModels.value.some((m) => m.id === params.value.local_model)) {
     params.value.local_model = localAsrModels.value[0]?.id ?? 'sense-voice'
   }
-  if (!ocrParams.value.llm_provider && llmProviderNames.value.length > 0) {
+  if (!ocrParams.value.llm_provider && ocrLlmProviderNames.value.length > 0) {
     ocrParams.value.llm_provider =
-      store.preferences.default_llm_provider || llmProviderNames.value[0]
+      store.preferences.default_remote_ocr_provider || ocrLlmProviderNames.value[0]
   }
   if (bitmapTracks.value.length > 0) {
     if (!bitmapTracks.value.some((t) => t.stream_index === ocrParams.value.stream_index)) {
@@ -233,7 +236,7 @@ onMounted(async () => {
   ocrParams.value.backend = store.localOcrEnabled ? 'local' : 'remote'
   ocrParams.value.local_model = store.preferences.default_local_ocr_model || 'ocr-chinese'
   ocrParams.value.llm_provider =
-    store.preferences.default_llm_provider || llmProviderNames.value[0] || ''
+    store.preferences.default_remote_ocr_provider || ocrLlmProviderNames.value[0] || ''
   sendProvider.value = store.preferences.default_llm_provider || llmProviderNames.value[0] || ''
 
   await loadProjects()
@@ -955,11 +958,11 @@ async function removeProject(id: string) {
               </Select>
 
               <Select v-else v-model="ocrParams.llm_provider">
-                <SelectTrigger size="sm" class="w-40">
-                  <SelectValue placeholder="视觉 LLM" />
+                <SelectTrigger size="sm" class="w-48">
+                  <SelectValue placeholder="视觉模型" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem v-for="name in llmProviderNames" :key="name" :value="name">
+                  <SelectItem v-for="name in ocrLlmProviderNames" :key="name" :value="name">
                     {{ name }}
                   </SelectItem>
                 </SelectContent>

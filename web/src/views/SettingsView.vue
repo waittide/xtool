@@ -22,6 +22,9 @@ const { t } = useI18n()
 const activeTab = ref<'general' | 'appearance'>('general')
 
 const llmNames = computed(() => Object.keys(store.llmProviders))
+const visionLlmNames = computed(() =>
+  store.visionLlmNames.length > 0 ? store.visionLlmNames : llmNames.value,
+)
 const asrNames = computed(() => Object.keys(store.asrProviders))
 const localAsrModels = computed(() => store.models.filter((m) => m.category === 'asr'))
 const localOcrModels = computed(() =>
@@ -140,6 +143,23 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
               <SelectContent>
                 <SelectItem v-for="m in localOcrModels" :key="m.id" :value="m.id">
                   {{ m.id }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 p-4">
+            <Label>默认远程 OCR</Label>
+            <Select
+              :model-value="store.preferences.default_remote_ocr_provider || undefined"
+              @update:model-value="store.savePreferences({ default_remote_ocr_provider: $event })"
+            >
+              <SelectTrigger size="sm" class="w-44">
+                <SelectValue placeholder="未设置" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="name in visionLlmNames" :key="name" :value="name">
+                  {{ name }}
                 </SelectItem>
               </SelectContent>
             </Select>

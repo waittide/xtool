@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import {
   AudioLines,
+  Brain,
   Check,
   CheckCircle2,
   Download,
   Eye,
   EyeOff,
+  Image as ImageIcon,
+  MessageSquare,
+  Mic,
   Minus,
   Pencil,
   Plus,
@@ -13,6 +17,7 @@ import {
   ScanText,
   Search,
   Server,
+  SlidersHorizontal,
   Star,
   Trash2,
   Users,
@@ -34,13 +39,20 @@ import {
   SelectTrigger,
   SelectValue,
   Separator,
+  Switch,
   Tabs,
   TabsList,
   TabsTrigger,
 } from '@/components/ui'
 import { api } from '@/lib/api'
 import { useSystemStore } from '@/stores/system'
-import type { ApiStyle, AsrProviderConfig, LlmConfig, LlmSourceConfig } from '@/types/api'
+import type {
+  ApiStyle,
+  AsrProviderConfig,
+  LlmCapabilities,
+  LlmConfig,
+  LlmSourceConfig,
+} from '@/types/api'
 
 const store = useSystemStore()
 const activeTab = ref<'llm' | 'asr' | 'ocr' | 'diarize'>('llm')
@@ -123,6 +135,104 @@ const availableSearch = ref('')
 const manualModelId = ref('')
 const testingInstanceId = ref<string | null>(null)
 const testResults = ref<Record<string, { ok: boolean; detail: string }>>({})
+
+// Per-model capability & parameter dialog
+const showModelCapDialog = ref(false)
+const editingInstanceId = ref<string | null>(null)
+const editingModelForm = ref<{
+  capabilities: LlmCapabilities
+  temperature: string
+  top_p: string
+  top_k: string
+}>({
+  capabilities: { text: true, vision: false, audio: false, reasoning: false },
+  temperature: '',
+  top_p: '',
+  top_k: '',
+})
+
+function inferModelCapabilities(modelName: string): LlmCapabilities {
+  const m = modelName.toLowerCase()
+  const vision =
+    /(4o|4\.1|4\.5|gpt-5|claude-3|claude-4|claude-(sonnet|opus|haiku)|gemini|vl|vision|glm-4v|pixtral|llava|internvl|minicpm-v|qvq|omni)/.test(
+      m,
+    )
+  const reasoning = /(^o[134](-|$)|\/o[134](-|$)|deepseek-r1|reasoner|thinking|qwq|qvq)/.test(m)
+  const audio = /(audio|gemini-2|omni)/.test(m)
+  return { text: true, vision, audio, reasoning }
+}
+
+function getCaps(cfg: LlmConfig): LlmCapabilities {
+  return {
+    text: cfg.capabilities?.text ?? true,
+    vision: cfg.capabilities?.vision ?? false,
+    audio: cfg.capabilities?.audio ?? false,
+    reasoning: cfg.capabilities?.reasoning ?? false,
+  }
+}
+
+async function toggleCapability(instanceId: string, cap: keyof LlmCapabilities) {
+  const cfg = store.llmProviders[instanceId]
+  if (!cfg) return
+  const nextCaps = { ...getCaps(cfg), [cap]: !getCaps(cfg)[cap] }
+  try {
+    await api.upsertLlmInstance(instanceId, { ...cfg, capabilities: nextCaps })
+    await store.refreshProviders()
+    if (cap === 'vision' && nextCaps.vision && !store.preferences.default_remote_ocr_provider) {
+      await store.savePreferences({ default_remote_ocr_provider: instanceId })
+    }
+  } catch (err) {
+    store.notify(err instanceof Error ? err.message : '更新能力失败', 'error')
+  }
+}
+
+function openModelCapDialog(instanceId: string) {
+  const cfg = store.llmProviders[instanceId]
+  if (!cfg) return
+  editingInstanceId.value = instanceId
+  editingModelForm.value = {
+    capabilities: { ...getCaps(cfg) },
+    temperature: cfg.temperature != null ? String(cfg.temperature) : '',
+    top_p: cfg.top_p != null ? String(cfg.top_p) : '',
+    top_k: cfg.top_k != null ? String(cfg.top_k) : '',
+  }
+  showModelCapDialog.value = true
+}
+
+async function saveModelCapabilities() {
+  const id = editingInstanceId.value
+  if (!id) return
+  const cfg = store.llmProviders[id]
+  if (!cfg) return
+  const parseOptNum = (s: string) => {
+    const n = Number(s)
+    return s.trim() === '' || Number.isNaN(n) ? null : n
+  }
+  const nextCfg: LlmConfig = {
+    ...cfg,
+    capabilities: { ...editingModelForm.value.capabilities },
+    temperature: parseOptNum(editingModelForm.value.temperature),
+    top_p: parseOptNum(editingModelForm.value.top_p),
+    top_k: parseOptNum(editingModelForm.value.top_k),
+  }
+  try {
+    await api.upsertLlmInstance(id, nextCfg)
+    await store.refreshProviders()
+    if (nextCfg.capabilities?.vision && !store.preferences.default_remote_ocr_provider) {
+      await store.savePreferences({ default_remote_ocr_provider: id })
+    }
+    showModelCapDialog.value = false
+    store.notify(`已更新 ${cfg.model} 能力配置`, 'success')
+  } catch (err) {
+    store.notify(err instanceof Error ? err.message : '保存失败', 'error')
+  }
+}
+
+const visionModels = computed(() =>
+  Object.entries(store.llmProviders)
+    .filter(([, cfg]) => !!cfg.capabilities?.vision)
+    .map(([id, config]) => ({ id, config })),
+)
 
 function instanceBelongsToSource(key: string, cfg: LlmConfig, srcId: string): boolean {
   if (cfg.source_id) return cfg.source_id === srcId
@@ -283,12 +393,14 @@ async function addModelToSource(modelName: string) {
   }
   const sid = currentSourceKey.value
   const instanceId = `${sid}/${cleanModel}`
+  const inferredCaps = inferModelCapabilities(cleanModel)
   const cfg: LlmConfig = {
     api_style: sourceForm.value.api_style,
     base_url: sourceForm.value.base_url.trim(),
     api_key: sourceForm.value.api_key,
     model: cleanModel,
     source_id: sid,
+    capabilities: inferredCaps,
     temperature: sourceForm.value.temperature ?? null,
     top_p: sourceForm.value.top_p ?? null,
     top_k: sourceForm.value.top_k ?? null,
@@ -298,6 +410,9 @@ async function addModelToSource(modelName: string) {
     await store.refreshProviders()
     if (!store.preferences.default_llm_provider) {
       await store.savePreferences({ default_llm_provider: instanceId })
+    }
+    if (inferredCaps.vision && !store.preferences.default_remote_ocr_provider) {
+      await store.savePreferences({ default_remote_ocr_provider: instanceId })
     }
     manualModelId.value = ''
     store.notify(`已添加模型 ${cleanModel}`, 'success')
@@ -540,7 +655,7 @@ watch(llmSourceIds, (ids) => {
           </TabsTrigger>
           <TabsTrigger value="ocr">
             <ScanText class="size-3.5" />
-            <span>字幕 OCR ({{ store.models.filter((m) => m.category === 'ocr' && m.downloaded).length }})</span>
+            <span>字幕 OCR ({{ visionModels.length + store.models.filter((m) => m.category === 'ocr' && m.downloaded).length }})</span>
           </TabsTrigger>
           <TabsTrigger value="diarize">
             <Users class="size-3.5" />
@@ -738,7 +853,7 @@ watch(llmSourceIds, (ids) => {
                   :key="item.id"
                   class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
                 >
-                  <div class="flex min-w-0 items-center gap-2">
+                  <div class="flex min-w-0 flex-wrap items-center gap-1.5">
                     <span class="truncate font-mono font-medium">{{ item.config.model }}</span>
                     <Badge
                       v-if="store.preferences.default_llm_provider === item.id"
@@ -747,16 +862,71 @@ watch(llmSourceIds, (ids) => {
                     >
                       默认
                     </Badge>
+
+                    <!-- Interactive Capability Toggles -->
+                    <Button
+                      :variant="getCaps(item.config).text ? 'secondary' : 'ghost'"
+                      size="xs"
+                      class="h-5 gap-1 px-1.5 text-[10px]"
+                      :class="getCaps(item.config).text ? 'text-foreground' : 'text-muted-foreground/50'"
+                      title="文本对话 / 翻译"
+                      @click="toggleCapability(item.id, 'text')"
+                    >
+                      <MessageSquare class="size-2.5" />
+                      <span>文本</span>
+                    </Button>
+                    <Button
+                      :variant="getCaps(item.config).vision ? 'secondary' : 'ghost'"
+                      size="xs"
+                      class="h-5 gap-1 px-1.5 text-[10px]"
+                      :class="getCaps(item.config).vision ? 'text-foreground ring-1 ring-foreground/20' : 'text-muted-foreground/50'"
+                      title="视觉输入（用于远程 LLM 字幕 OCR）"
+                      @click="toggleCapability(item.id, 'vision')"
+                    >
+                      <ImageIcon class="size-2.5" />
+                      <span>视觉</span>
+                    </Button>
+                    <Button
+                      :variant="getCaps(item.config).audio ? 'secondary' : 'ghost'"
+                      size="xs"
+                      class="h-5 gap-1 px-1.5 text-[10px]"
+                      :class="getCaps(item.config).audio ? 'text-foreground' : 'text-muted-foreground/50'"
+                      title="音频输入"
+                      @click="toggleCapability(item.id, 'audio')"
+                    >
+                      <Mic class="size-2.5" />
+                      <span>音频</span>
+                    </Button>
+                    <Button
+                      :variant="getCaps(item.config).reasoning ? 'secondary' : 'ghost'"
+                      size="xs"
+                      class="h-5 gap-1 px-1.5 text-[10px]"
+                      :class="getCaps(item.config).reasoning ? 'text-foreground' : 'text-muted-foreground/50'"
+                      title="深度推理"
+                      @click="toggleCapability(item.id, 'reasoning')"
+                    >
+                      <Brain class="size-2.5" />
+                      <span>推理</span>
+                    </Button>
+
                     <Badge
                       v-if="testResults[item.id]"
                       :variant="testResults[item.id].ok ? 'success' : 'destructive'"
-                      class="max-w-48 truncate px-1.5 py-0 text-[10px]"
+                      class="max-w-44 truncate px-1.5 py-0 text-[10px]"
                     >
                       {{ testResults[item.id].detail }}
                     </Badge>
                   </div>
 
                   <div class="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      title="配置模型能力与参数"
+                      @click="openModelCapDialog(item.id)"
+                    >
+                      <SlidersHorizontal class="size-3.5" />
+                    </Button>
                     <Button
                       v-if="store.preferences.default_llm_provider !== item.id"
                       variant="ghost"
@@ -765,7 +935,7 @@ watch(llmSourceIds, (ids) => {
                       @click="store.savePreferences({ default_llm_provider: item.id })"
                     >
                       <Star class="size-3" />
-                      <span>设为默认</span>
+                      <span>默认</span>
                     </Button>
                     <Button
                       variant="outline"
@@ -1023,92 +1193,178 @@ watch(llmSourceIds, (ids) => {
     </div>
 
     <!-- =================================================================== -->
-    <!-- Tab 3: Subtitle OCR Local Models (Grid Mode)                        -->
+    <!-- Tab 3: Subtitle OCR (Remote Vision LLMs + Local Offline OCR)        -->
     <!-- =================================================================== -->
     <div v-else-if="activeTab === 'ocr'" class="flex-1 overflow-y-auto p-6">
-      <div class="mx-auto max-w-5xl space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <Tabs
-            :model-value="ocrRoleFilter"
-            @update:model-value="ocrRoleFilter = $event as 'all' | 'rec' | 'det'"
-          >
-            <TabsList>
-              <TabsTrigger value="all">全部 ({{ store.models.filter((m) => m.category === 'ocr').length }})</TabsTrigger>
-              <TabsTrigger value="rec">识别模型 ({{ store.models.filter((m) => m.category === 'ocr' && m.role === 'rec').length }})</TabsTrigger>
-              <TabsTrigger value="det">检测模型 ({{ store.models.filter((m) => m.category === 'ocr' && m.role === 'det').length }})</TabsTrigger>
-            </TabsList>
-          </Tabs>
-
-          <div class="relative flex items-center">
-            <Search class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
-            <Input v-model="ocrSearch" placeholder="搜索 OCR 模型..." class="h-8 w-56 pl-8 text-xs" />
+      <div class="mx-auto max-w-5xl space-y-6">
+        <!-- Remote Vision LLM Models for OCR -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold">远程视觉模型 (LLM)</h2>
+              <Badge variant="secondary" class="text-[10px]">{{ visionModels.length }}</Badge>
+            </div>
+            <Button variant="outline" size="xs" @click="activeTab = 'llm'">
+              <Plus class="size-3.5" />
+              <span>去对话模型勾选「视觉」</span>
+            </Button>
           </div>
-        </div>
 
-        <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-          <Card v-for="m in localOcrModels" :key="m.id" class="flex flex-col justify-between p-4">
-            <div>
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="text-sm font-semibold">{{ m.id }}</span>
-                  <Badge variant="secondary" class="text-[10px] uppercase">{{ m.engine }}</Badge>
-                  <Badge v-if="m.role" variant="outline" class="text-[10px]">
-                    {{ m.role === 'det' ? '检测' : '识别' }}
-                  </Badge>
+          <Card
+            v-if="visionModels.length === 0"
+            class="border-dashed p-6 text-center text-xs text-muted-foreground"
+          >
+            暂无具备「视觉」能力的 LLM 模型
+          </Card>
+
+          <div v-else class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            <Card v-for="item in visionModels" :key="item.id" class="flex flex-col justify-between p-4">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="truncate font-mono text-sm font-semibold">{{ item.config.model }}</span>
                   <Badge
-                    v-if="m.role === 'rec' && store.preferences.default_local_ocr_model === m.id"
+                    v-if="store.preferences.default_remote_ocr_provider === item.id"
                     variant="default"
                     class="px-1.5 py-0 text-[10px]"
                   >
                     默认
                   </Badge>
                 </div>
-                <Badge v-if="m.downloaded" variant="success" class="gap-1">
-                  <CheckCircle2 class="size-3" />
-                  {{ formatBytes(m.disk_bytes) }}
-                </Badge>
-              </div>
-              <div class="mt-2 flex flex-wrap gap-2.5 text-[11px] text-muted-foreground">
-                <span v-if="m.size_label">{{ m.size_label }}</span>
-                <span v-if="m.ram_mb">RAM {{ m.ram_mb }}MB</span>
-                <span v-if="formatLanguages(m.language_support)">{{ formatLanguages(m.language_support) }}</span>
-              </div>
-            </div>
-
-            <div class="mt-3">
-              <div v-if="store.modelDownloads[m.id]?.status === 'downloading'" class="space-y-1.5">
-                <div class="flex items-center justify-between text-xs">
-                  <span class="text-muted-foreground">{{ store.modelDownloads[m.id].progress }}%</span>
-                  <Button variant="ghost" size="xs" class="h-6 text-destructive" @click="cancelDownload(m.id)">
-                    <X class="size-3" /> 取消
-                  </Button>
+                <div class="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <Badge variant="secondary" class="text-[10px]">
+                    {{ item.config.source_id || item.id.split('/')[0] }}
+                  </Badge>
+                  <Badge variant="outline" class="gap-1 text-[10px]">
+                    <ImageIcon class="size-2.5" /> 视觉
+                  </Badge>
                 </div>
-                <Progress :model-value="store.modelDownloads[m.id].progress" />
               </div>
 
-              <div v-else class="flex items-center gap-1.5">
-                <Button v-if="!m.downloaded" size="xs" @click="downloadModel(m.id)">
-                  <Download class="size-3.5" />
-                  <span>下载</span>
-                </Button>
-                <Button v-else variant="outline" size="xs" class="text-destructive" @click="deleteModel(m.id)">
-                  <Trash2 class="size-3.5" />
-                  <span>删除</span>
-                </Button>
+              <div class="mt-3 flex items-center gap-1.5">
                 <Button
-                  v-if="m.role === 'rec' && store.preferences.default_local_ocr_model !== m.id"
+                  v-if="store.preferences.default_remote_ocr_provider !== item.id"
                   variant="ghost"
                   size="xs"
-                  class="ml-auto text-[11px]"
-                  @click="store.savePreferences({ default_local_ocr_model: m.id })"
+                  class="h-7 px-2 text-[11px]"
+                  @click="store.savePreferences({ default_remote_ocr_provider: item.id })"
                 >
                   <Star class="size-3" />
                   <span>设为默认</span>
                 </Button>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  class="h-7 px-2 text-[11px]"
+                  :loading="testingInstanceId === item.id"
+                  @click="testInstance(item.id)"
+                >
+                  <Zap v-if="testingInstanceId !== item.id" class="size-3" />
+                  <span>测试</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  class="ml-auto"
+                  title="配置能力与参数"
+                  @click="openModelCapDialog(item.id)"
+                >
+                  <SlidersHorizontal class="size-3.5" />
+                </Button>
               </div>
+            </Card>
+          </div>
+        </section>
+
+        <Separator />
+
+        <!-- Local Offline OCR Models -->
+        <section class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <h2 class="text-sm font-semibold">本地离线 OCR</h2>
+              <Tabs
+                :model-value="ocrRoleFilter"
+                @update:model-value="ocrRoleFilter = $event as 'all' | 'rec' | 'det'"
+              >
+                <TabsList>
+                  <TabsTrigger value="all">全部 ({{ store.models.filter((m) => m.category === 'ocr').length }})</TabsTrigger>
+                  <TabsTrigger value="rec">识别 ({{ store.models.filter((m) => m.category === 'ocr' && m.role === 'rec').length }})</TabsTrigger>
+                  <TabsTrigger value="det">检测 ({{ store.models.filter((m) => m.category === 'ocr' && m.role === 'det').length }})</TabsTrigger>
+                </TabsList>
+              </Tabs>
             </div>
-          </Card>
-        </div>
+
+            <div class="relative flex items-center">
+              <Search class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+              <Input v-model="ocrSearch" placeholder="搜索 OCR 模型..." class="h-8 w-52 pl-8 text-xs" />
+            </div>
+          </div>
+
+          <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            <Card v-for="m in localOcrModels" :key="m.id" class="flex flex-col justify-between p-4">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-sm font-semibold">{{ m.id }}</span>
+                    <Badge variant="secondary" class="text-[10px] uppercase">{{ m.engine }}</Badge>
+                    <Badge v-if="m.role" variant="outline" class="text-[10px]">
+                      {{ m.role === 'det' ? '检测' : '识别' }}
+                    </Badge>
+                    <Badge
+                      v-if="m.role === 'rec' && store.preferences.default_local_ocr_model === m.id"
+                      variant="default"
+                      class="px-1.5 py-0 text-[10px]"
+                    >
+                      默认
+                    </Badge>
+                  </div>
+                  <Badge v-if="m.downloaded" variant="success" class="gap-1">
+                    <CheckCircle2 class="size-3" />
+                    {{ formatBytes(m.disk_bytes) }}
+                  </Badge>
+                </div>
+                <div class="mt-2 flex flex-wrap gap-2.5 text-[11px] text-muted-foreground">
+                  <span v-if="m.size_label">{{ m.size_label }}</span>
+                  <span v-if="m.ram_mb">RAM {{ m.ram_mb }}MB</span>
+                  <span v-if="formatLanguages(m.language_support)">{{ formatLanguages(m.language_support) }}</span>
+                </div>
+              </div>
+
+              <div class="mt-3">
+                <div v-if="store.modelDownloads[m.id]?.status === 'downloading'" class="space-y-1.5">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-muted-foreground">{{ store.modelDownloads[m.id].progress }}%</span>
+                    <Button variant="ghost" size="xs" class="h-6 text-destructive" @click="cancelDownload(m.id)">
+                      <X class="size-3" /> 取消
+                    </Button>
+                  </div>
+                  <Progress :model-value="store.modelDownloads[m.id].progress" />
+                </div>
+
+                <div v-else class="flex items-center gap-1.5">
+                  <Button v-if="!m.downloaded" size="xs" @click="downloadModel(m.id)">
+                    <Download class="size-3.5" />
+                    <span>下载</span>
+                  </Button>
+                  <Button v-else variant="outline" size="xs" class="text-destructive" @click="deleteModel(m.id)">
+                    <Trash2 class="size-3.5" />
+                    <span>删除</span>
+                  </Button>
+                  <Button
+                    v-if="m.role === 'rec' && store.preferences.default_local_ocr_model !== m.id"
+                    variant="ghost"
+                    size="xs"
+                    class="ml-auto text-[11px]"
+                    @click="store.savePreferences({ default_local_ocr_model: m.id })"
+                  >
+                    <Star class="size-3" />
+                    <span>设为默认</span>
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -1162,6 +1418,65 @@ watch(llmSourceIds, (ids) => {
         </div>
       </div>
     </div>
+
+    <!-- Model Capability & Parameter Config Dialog -->
+    <Dialog
+      v-model:open="showModelCapDialog"
+      :title="`模型能力与参数 · ${editingInstanceId ?? ''}`"
+    >
+      <div class="space-y-4">
+        <div class="divide-y divide-border rounded-lg border border-border">
+          <div class="flex items-center justify-between px-3.5 py-2.5 text-xs">
+            <div class="flex items-center gap-2">
+              <MessageSquare class="size-3.5 text-muted-foreground" />
+              <span>文本对话 / 翻译</span>
+            </div>
+            <Switch v-model="editingModelForm.capabilities.text" />
+          </div>
+          <div class="flex items-center justify-between px-3.5 py-2.5 text-xs">
+            <div class="flex items-center gap-2">
+              <ImageIcon class="size-3.5 text-muted-foreground" />
+              <span>视觉输入（支持字幕 OCR）</span>
+            </div>
+            <Switch v-model="editingModelForm.capabilities.vision" />
+          </div>
+          <div class="flex items-center justify-between px-3.5 py-2.5 text-xs">
+            <div class="flex items-center gap-2">
+              <Mic class="size-3.5 text-muted-foreground" />
+              <span>音频输入</span>
+            </div>
+            <Switch v-model="editingModelForm.capabilities.audio" />
+          </div>
+          <div class="flex items-center justify-between px-3.5 py-2.5 text-xs">
+            <div class="flex items-center gap-2">
+              <Brain class="size-3.5 text-muted-foreground" />
+              <span>深度推理</span>
+            </div>
+            <Switch v-model="editingModelForm.capabilities.reasoning" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div class="space-y-1.5">
+            <Label>Temperature</Label>
+            <Input v-model="editingModelForm.temperature" type="number" step="0.1" placeholder="默认" />
+          </div>
+          <div class="space-y-1.5">
+            <Label>Top P</Label>
+            <Input v-model="editingModelForm.top_p" type="number" step="0.05" placeholder="默认" />
+          </div>
+          <div class="space-y-1.5">
+            <Label>Top K</Label>
+            <Input v-model="editingModelForm.top_k" type="number" step="1" placeholder="默认" />
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <Button variant="outline" size="sm" @click="showModelCapDialog = false">取消</Button>
+        <Button size="sm" @click="saveModelCapabilities">保存</Button>
+      </div>
+    </Dialog>
 
     <!-- LLM Preset Picker Dialog -->
     <Dialog v-model:open="showPresetDialog" title="选择提供商模板">

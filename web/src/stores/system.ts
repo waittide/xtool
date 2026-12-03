@@ -21,6 +21,7 @@ const DEFAULT_PREFS: UiPreferences = {
   default_asr_provider: '',
   default_local_asr_model: 'sense-voice',
   default_local_ocr_model: 'ocr-chinese',
+  default_remote_ocr_provider: '',
   subtitle_export_mode: 'source_then_target',
   subtitle_export_format: 'srt',
 }
@@ -49,6 +50,11 @@ export const useSystemStore = defineStore('system', () => {
 
   const authenticated = computed(() => !info.value?.auth_required || !!info.value?.authenticated)
   const isDesktop = computed(() => info.value?.runtime_mode === 'desktop')
+  const visionLlmNames = computed(() =>
+    Object.entries(llmProviders.value)
+      .filter(([, cfg]) => !!cfg.capabilities?.vision)
+      .map(([id]) => id),
+  )
 
   function notify(text: string, tone: 'info' | 'error' | 'success' = 'info') {
     toastMessage.value = { text, tone }
@@ -204,6 +210,7 @@ export const useSystemStore = defineStore('system', () => {
     toastMessage,
     authenticated,
     isDesktop,
+    visionLlmNames,
     notify,
     init,
     login,
