@@ -1,0 +1,10 @@
+/target
+/.worktree
+/apps/xtool-app/target
+/apps/xtool-app/gen
+/web/node_modules
+/web/dist
+/data
+/data-*
+*.tmp
+.DS_Store
