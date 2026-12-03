@@ -1,0 +1,43 @@
+[package]
+name = "xtool-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "xtool-server"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+clap.workspace = true
+mime_guess.workspace = true
+parking_lot.workspace = true
+reqwest.workspace = true
+rust-embed.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+xtool-core.workspace = true
+xtool-subtitle.workspace = true
+xtool-translate.workspace = true
+
+[features]
+default = []
+local-asr = ["xtool-subtitle/local-asr"]
+mac-aarch = ["xtool-subtitle/mac-aarch"]
+mac-x86_64 = ["xtool-subtitle/mac-x86_64"]
+windows = ["xtool-subtitle/windows"]
+linux = ["xtool-subtitle/linux"]
+cuda = ["xtool-subtitle/cuda"]
+
+[dev-dependencies]
+tempfile.workspace = true
+tower.workspace = true
+
+[lints]
+workspace = true
