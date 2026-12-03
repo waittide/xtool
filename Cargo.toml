@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/xtool-core",
+    "crates/xtool-ocr-engine",
     "crates/xtool-translate",
     "crates/xtool-subtitle",
     "crates/xtool-server",
@@ -15,11 +16,13 @@ license = "MIT"
 
 [workspace.dependencies]
 xtool-core = { path = "crates/xtool-core" }
+xtool-ocr-engine = { path = "crates/xtool-ocr-engine" }
 xtool-translate = { path = "crates/xtool-translate" }
 xtool-subtitle = { path = "crates/xtool-subtitle" }
 
 anyhow = "1"
 axum = { version = "0.8", features = ["multipart"] }
+base64 = "0.22"
 bytes = "1"
 clap = { version = "4", features = ["derive", "env"] }
 futures-core = "0.3"

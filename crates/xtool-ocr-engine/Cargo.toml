@@ -1,0 +1,23 @@
+[package]
+name = "xtool-ocr-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure-Rust PaddleOCR ONNX inference, Blu-ray PGS bitmap decoder, and video frame subtitle deduplication (zero cmake)"
+
+[dependencies]
+eyre = "0.6"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+ndarray = "0.17"
+ort = { version = "=2.0.0-rc.12", features = ["ndarray"] }
+tracing.workspace = true
+
+[features]
+default = []
+coreml = ["ort/coreml"]
+directml = ["ort/directml"]
+load-dynamic = ["ort/load-dynamic"]
+cuda = ["load-dynamic"]
+
+[lints]
+workspace = true
