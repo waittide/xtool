@@ -1,0 +1,40 @@
+[package]
+name = "xtool-subtitle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+axum.workspace = true
+bytes.workspace = true
+futures-util.workspace = true
+mime_guess.workspace = true
+parking_lot.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+xtool-core.workspace = true
+xtool-translate.workspace = true
+
+# Optional local offline ASR + diarization engine (requires cmake for whisper-rs-sys / knf-rs-sys)
+xtool-asr-engine = { path = "../xtool-asr-engine", default-features = false, optional = true }
+
+[features]
+default = []
+local-asr = ["dep:xtool-asr-engine"]
+mac-aarch = ["local-asr", "xtool-asr-engine/mac-aarch"]
+mac-x86_64 = ["local-asr", "xtool-asr-engine/mac-x86_64"]
+windows = ["local-asr", "xtool-asr-engine/windows"]
+linux = ["local-asr", "xtool-asr-engine/linux"]
+cuda = ["local-asr", "xtool-asr-engine/cuda"]
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
