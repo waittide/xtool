@@ -31,6 +31,31 @@ pub enum ApiStyle {
     Completion,
 }
 
+/// Declared capabilities of a configured LLM model instance (AstrBot-style capability tags).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct LlmCapabilities {
+    /// Text chat / translation
+    pub text: bool,
+    /// Image / vision input (enables remote Vision LLM subtitle OCR)
+    pub vision: bool,
+    /// Audio input
+    pub audio: bool,
+    /// Reasoning / thinking model
+    pub reasoning: bool,
+}
+
+impl Default for LlmCapabilities {
+    fn default() -> Self {
+        Self {
+            text: true,
+            vision: false,
+            audio: false,
+            reasoning: false,
+        }
+    }
+}
+
 /// LLM provider configuration (a concrete enabled model instance).
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct LlmConfig {
@@ -40,6 +65,8 @@ pub struct LlmConfig {
     pub model: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_id: Option<String>,
+    #[serde(default)]
+    pub capabilities: LlmCapabilities,
     #[serde(default)]
     pub temperature: Option<f64>,
     #[serde(default)]

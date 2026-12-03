@@ -51,6 +51,7 @@ pub struct UiPreferences {
     pub default_asr_provider: String,
     pub default_local_asr_model: String,
     pub default_local_ocr_model: String,
+    pub default_remote_ocr_provider: String,
     /// Subtitle export content mode: source_only | target_only | source_then_target | target_then_source
     pub subtitle_export_mode: String,
     /// Subtitle export format: srt | vtt | ass | txt
@@ -68,6 +69,7 @@ impl Default for UiPreferences {
             default_asr_provider: String::new(),
             default_local_asr_model: "sense-voice".to_string(),
             default_local_ocr_model: "ocr-chinese".to_string(),
+            default_remote_ocr_provider: String::new(),
             subtitle_export_mode: "source_then_target".to_string(),
             subtitle_export_format: "srt".to_string(),
         }
@@ -146,6 +148,7 @@ mod tests {
                 api_key: "sk-test".into(),
                 model: "gpt-4o-mini".into(),
                 source_id: None,
+                capabilities: Default::default(),
                 temperature: Some(0.2),
                 top_p: None,
                 top_k: None,

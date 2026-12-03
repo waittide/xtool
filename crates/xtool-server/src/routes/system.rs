@@ -321,6 +321,7 @@ async fn probe_llm_source_models(
         api_key: req.api_key,
         model: String::new(),
         source_id: None,
+        capabilities: Default::default(),
         temperature: None,
         top_p: None,
         top_k: None,
