@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import {
+  AudioLines,
   Check,
   CheckCircle2,
-  Cloud,
-  Cpu,
   Download,
   Eye,
   EyeOff,
   Minus,
+  Pencil,
   Plus,
   RefreshCw,
+  ScanText,
   Search,
   Server,
   Star,
   Trash2,
+  Users,
   X,
   Zap,
 } from 'lucide-vue-next'
@@ -41,10 +43,10 @@ import { useSystemStore } from '@/stores/system'
 import type { ApiStyle, AsrProviderConfig, LlmConfig, LlmSourceConfig } from '@/types/api'
 
 const store = useSystemStore()
-const activeTab = ref<'llm' | 'asr' | 'local'>('llm')
+const activeTab = ref<'llm' | 'asr' | 'ocr' | 'diarize'>('llm')
 
 // =========================================================================
-// LLM Workbench (AstrBot Source -> Models two-tier architecture)
+// Tab 1: LLM Workbench (AstrBot Source -> Models two-tier architecture)
 // =========================================================================
 
 interface LlmPreset {
@@ -56,62 +58,14 @@ interface LlmPreset {
 }
 
 const llmPresets: LlmPreset[] = [
-  {
-    id: 'openai',
-    label: 'OpenAI',
-    api_style: 'completion',
-    base_url: 'https://api.openai.com/v1',
-    hint: 'Chat Completions / Responses',
-  },
-  {
-    id: 'anthropic',
-    label: 'Anthropic Claude',
-    api_style: 'message',
-    base_url: 'https://api.anthropic.com/v1',
-    hint: 'Messages API',
-  },
-  {
-    id: 'deepseek',
-    label: 'DeepSeek',
-    api_style: 'completion',
-    base_url: 'https://api.deepseek.com/v1',
-    hint: 'OpenAI 兼容',
-  },
-  {
-    id: 'gemini',
-    label: 'Google Gemini',
-    api_style: 'completion',
-    base_url: 'https://generativelanguage.googleapis.com/v1beta/openai',
-    hint: 'OpenAI 兼容',
-  },
-  {
-    id: 'openrouter',
-    label: 'OpenRouter',
-    api_style: 'completion',
-    base_url: 'https://openrouter.ai/api/v1',
-    hint: '多模型聚合',
-  },
-  {
-    id: 'siliconflow',
-    label: 'SiliconFlow',
-    api_style: 'completion',
-    base_url: 'https://api.siliconflow.cn/v1',
-    hint: 'OpenAI 兼容',
-  },
-  {
-    id: 'ollama',
-    label: 'Ollama (本地)',
-    api_style: 'completion',
-    base_url: 'http://127.0.0.1:11434/v1',
-    hint: '本地服务',
-  },
-  {
-    id: 'custom',
-    label: '自定义提供商',
-    api_style: 'completion',
-    base_url: '',
-    hint: '任意兼容接口',
-  },
+  { id: 'openai', label: 'OpenAI', api_style: 'completion', base_url: 'https://api.openai.com/v1', hint: 'Chat Completions / Responses' },
+  { id: 'anthropic', label: 'Anthropic Claude', api_style: 'message', base_url: 'https://api.anthropic.com/v1', hint: 'Messages API' },
+  { id: 'deepseek', label: 'DeepSeek', api_style: 'completion', base_url: 'https://api.deepseek.com/v1', hint: 'OpenAI 兼容' },
+  { id: 'gemini', label: 'Google Gemini', api_style: 'completion', base_url: 'https://generativelanguage.googleapis.com/v1beta/openai', hint: 'OpenAI 兼容' },
+  { id: 'openrouter', label: 'OpenRouter', api_style: 'completion', base_url: 'https://openrouter.ai/api/v1', hint: '多模型聚合' },
+  { id: 'siliconflow', label: 'SiliconFlow', api_style: 'completion', base_url: 'https://api.siliconflow.cn/v1', hint: 'OpenAI 兼容' },
+  { id: 'ollama', label: 'Ollama (本地)', api_style: 'completion', base_url: 'http://127.0.0.1:11434/v1', hint: '本地服务' },
+  { id: 'custom', label: '自定义提供商', api_style: 'completion', base_url: '', hint: '任意兼容接口' },
 ]
 
 const apiStyles: Array<{ value: ApiStyle; label: string }> = [
@@ -120,7 +74,6 @@ const apiStyles: Array<{ value: ApiStyle; label: string }> = [
   { value: 'message', label: 'Anthropic Messages' },
 ]
 
-// Merge explicit llmSources + any legacy standalone llmProviders without a source
 const mergedLlmSources = computed<Record<string, LlmSourceConfig>>(() => {
   const out: Record<string, LlmSourceConfig> = { ...store.llmSources }
   for (const [key, cfg] of Object.entries(store.llmProviders)) {
@@ -140,7 +93,6 @@ const mergedLlmSources = computed<Record<string, LlmSourceConfig>>(() => {
 })
 
 const llmSourceIds = computed(() => Object.keys(mergedLlmSources.value))
-
 const selectedSourceId = ref<string | null>(null)
 const isNewSource = ref(false)
 const showPresetDialog = ref(false)
@@ -183,6 +135,10 @@ function sourceModelCount(srcId: string): number {
   ).length
 }
 
+const currentSourceKey = computed(() =>
+  isNewSource.value ? sourceIdInput.value.trim() : (selectedSourceId.value ?? ''),
+)
+
 const configuredModelsForSource = computed(() => {
   const sid = currentSourceKey.value
   if (!sid) return []
@@ -200,10 +156,6 @@ const filteredAvailableModels = computed(() => {
   if (!q) return availableModels.value
   return availableModels.value.filter((m) => m.toLowerCase().includes(q))
 })
-
-const currentSourceKey = computed(() =>
-  isNewSource.value ? sourceIdInput.value.trim() : (selectedSourceId.value ?? ''),
-)
 
 function selectLlmSource(id: string) {
   isNewSource.value = false
@@ -312,9 +264,8 @@ async function deleteCurrentSource() {
     await api.deleteLlmSource(id)
     await store.refreshProviders()
     store.notify(`已删除提供商 ${id}`, 'info')
-    if (llmSourceIds.value.length > 0) {
-      selectLlmSource(llmSourceIds.value[0])
-    } else {
+    if (llmSourceIds.value.length > 0) selectLlmSource(llmSourceIds.value[0])
+    else {
       selectedSourceId.value = null
       isNewSource.value = false
     }
@@ -326,7 +277,6 @@ async function deleteCurrentSource() {
 async function addModelToSource(modelName: string) {
   const cleanModel = modelName.trim()
   if (!cleanModel) return
-  // Ensure source is saved first if still editing a new unsaved source
   if (isNewSource.value || !store.llmSources[currentSourceKey.value]) {
     const ok = await saveSource(false)
     if (!ok) return
@@ -372,11 +322,8 @@ async function removeModelInstance(instanceId: string) {
 
 async function toggleModelFromAvailable(modelName: string) {
   const existing = configuredModelsForSource.value.find((m) => m.config.model === modelName)
-  if (existing) {
-    await removeModelInstance(existing.id)
-  } else {
-    await addModelToSource(modelName)
-  }
+  if (existing) await removeModelInstance(existing.id)
+  else await addModelToSource(modelName)
 }
 
 async function testInstance(instanceId: string) {
@@ -387,13 +334,13 @@ async function testInstance(instanceId: string) {
       ...testResults.value,
       [instanceId]: { ok: res.ok, detail: res.detail },
     }
-    store.notify(res.ok ? `${instanceId}: ${res.detail}` : `测试失败: ${res.detail}`, res.ok ? 'success' : 'error')
+    store.notify(
+      res.ok ? `${instanceId}: ${res.detail}` : `测试失败: ${res.detail}`,
+      res.ok ? 'success' : 'error',
+    )
   } catch (err) {
     const msg = err instanceof Error ? err.message : '测试失败'
-    testResults.value = {
-      ...testResults.value,
-      [instanceId]: { ok: false, detail: msg },
-    }
+    testResults.value = { ...testResults.value, [instanceId]: { ok: false, detail: msg } }
     store.notify(msg, 'error')
   } finally {
     testingInstanceId.value = null
@@ -401,20 +348,19 @@ async function testInstance(instanceId: string) {
 }
 
 // =========================================================================
-// Remote ASR Workbench
+// Tab 2: ASR (Remote Grid Cards + Local Offline ASR Grid)
 // =========================================================================
 
 const asrPresets = [
   { id: 'openai-whisper', label: 'OpenAI Whisper', base_url: 'https://api.openai.com/v1', model: 'whisper-1' },
   { id: 'groq-whisper', label: 'Groq Whisper', base_url: 'https://api.groq.com/openai/v1', model: 'whisper-large-v3-turbo' },
   { id: 'siliconflow-asr', label: 'SiliconFlow', base_url: 'https://api.siliconflow.cn/v1', model: 'FunAudioLLM/SenseVoiceSmall' },
-  { id: 'custom-asr', label: '自定义 ASR', base_url: '', model: 'whisper-1' },
+  { id: 'custom-asr', label: '自定义', base_url: '', model: 'whisper-1' },
 ]
 
 const asrNames = computed(() => Object.keys(store.asrProviders))
-const selectedAsrId = ref<string | null>(null)
-const isNewAsr = ref(false)
-const showAsrPresetDialog = ref(false)
+const showAsrDialog = ref(false)
+const editingAsrExisting = ref(false)
 const showAsrKey = ref(false)
 const asrName = ref('')
 const asrForm = ref<AsrProviderConfig>({
@@ -430,28 +376,33 @@ const asrPromptStr = computed({
   },
 })
 
-function selectAsrProvider(name: string) {
-  isNewAsr.value = false
-  selectedAsrId.value = name
-  const cfg = store.asrProviders[name]
-  if (cfg) {
-    asrName.value = name
-    asrForm.value = { ...cfg }
-  }
-  showAsrKey.value = false
-}
-
-function startNewAsrPreset(p: (typeof asrPresets)[number]) {
-  showAsrPresetDialog.value = false
-  isNewAsr.value = true
-  selectedAsrId.value = null
-  asrName.value = p.id
+function openNewAsrDialog() {
+  editingAsrExisting.value = false
+  asrName.value = 'openai-whisper'
   asrForm.value = {
-    base_url: p.base_url,
+    base_url: 'https://api.openai.com/v1',
     api_key: '',
-    model: p.model,
+    model: 'whisper-1',
     prompt: '',
   }
+  showAsrKey.value = false
+  showAsrDialog.value = true
+}
+
+function applyAsrPreset(p: (typeof asrPresets)[number]) {
+  if (!editingAsrExisting.value) asrName.value = p.id
+  asrForm.value.base_url = p.base_url
+  asrForm.value.model = p.model
+}
+
+function openEditAsrDialog(name: string) {
+  const cfg = store.asrProviders[name]
+  if (!cfg) return
+  editingAsrExisting.value = true
+  asrName.value = name
+  asrForm.value = { ...cfg }
+  showAsrKey.value = false
+  showAsrDialog.value = true
 }
 
 async function saveAsr() {
@@ -463,11 +414,10 @@ async function saveAsr() {
   try {
     await api.upsertAsrProvider(id, asrForm.value)
     await store.refreshProviders()
-    isNewAsr.value = false
-    selectedAsrId.value = id
     if (!store.preferences.default_asr_provider) {
       await store.savePreferences({ default_asr_provider: id })
     }
+    showAsrDialog.value = false
     store.notify(`已保存 ${id}`, 'success')
   } catch (err) {
     store.notify(err instanceof Error ? err.message : '保存失败', 'error')
@@ -478,11 +428,6 @@ async function removeAsr(name: string) {
   await api.deleteAsrProvider(name)
   await store.refreshProviders()
   store.notify(`已删除 ${name}`, 'info')
-  if (asrNames.value.length > 0) selectAsrProvider(asrNames.value[0])
-  else {
-    selectedAsrId.value = null
-    isNewAsr.value = false
-  }
 }
 
 async function testAsr(name: string) {
@@ -494,24 +439,33 @@ async function testAsr(name: string) {
   }
 }
 
-// =========================================================================
-// Local ONNX Models (Grid Mode)
-// =========================================================================
-
-const modelFilter = ref('')
-const modelCategory = ref<'all' | 'asr' | 'ocr' | 'diarize'>('all')
-const filteredModels = computed(() => {
-  const q = modelFilter.value.trim().toLowerCase()
+const asrSearch = ref('')
+const localAsrModels = computed(() => {
+  const q = asrSearch.value.trim().toLowerCase()
   return store.models.filter((m) => {
-    if (modelCategory.value !== 'all' && m.category !== modelCategory.value) return false
+    if (m.category !== 'asr') return false
     if (!q) return true
-    return (
-      m.id.toLowerCase().includes(q) ||
-      m.engine.toLowerCase().includes(q) ||
-      m.category.toLowerCase().includes(q)
-    )
+    return m.id.toLowerCase().includes(q) || m.engine.toLowerCase().includes(q)
   })
 })
+
+// =========================================================================
+// Tab 3 & 4: OCR & Diarize Local Model Grids
+// =========================================================================
+
+const ocrSearch = ref('')
+const ocrRoleFilter = ref<'all' | 'rec' | 'det'>('all')
+const localOcrModels = computed(() => {
+  const q = ocrSearch.value.trim().toLowerCase()
+  return store.models.filter((m) => {
+    if (m.category !== 'ocr') return false
+    if (ocrRoleFilter.value !== 'all' && m.role !== ocrRoleFilter.value) return false
+    if (!q) return true
+    return m.id.toLowerCase().includes(q) || m.engine.toLowerCase().includes(q)
+  })
+})
+
+const diarizeModels = computed(() => store.models.filter((m) => m.category === 'diarize'))
 
 function formatLanguages(langSupport: unknown): string {
   if (!langSupport || typeof langSupport !== 'object') return ''
@@ -556,12 +510,7 @@ function formatBytes(bytes: number): string {
 }
 
 onMounted(() => {
-  if (llmSourceIds.value.length > 0) {
-    selectLlmSource(llmSourceIds.value[0])
-  }
-  if (asrNames.value.length > 0) {
-    selectAsrProvider(asrNames.value[0])
-  }
+  if (llmSourceIds.value.length > 0) selectLlmSource(llmSourceIds.value[0])
 })
 
 watch(llmSourceIds, (ids) => {
@@ -569,42 +518,42 @@ watch(llmSourceIds, (ids) => {
     selectLlmSource(ids[0])
   }
 })
-
-watch(asrNames, (ids) => {
-  if (!selectedAsrId.value && !isNewAsr.value && ids.length > 0) {
-    selectAsrProvider(ids[0])
-  }
-})
 </script>
 
 <template>
   <div class="flex flex-1 flex-col overflow-hidden">
-    <!-- Top Category Header -->
-    <header class="flex items-center justify-between border-b border-border bg-card px-5 py-3">
+    <!-- Top Capability Tabs (AstrBot Style) -->
+    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-5 py-3">
       <h1 class="text-base font-semibold tracking-tight">模型</h1>
-      <Tabs :model-value="activeTab" @update:model-value="activeTab = $event as 'llm' | 'asr' | 'local'">
+      <Tabs
+        :model-value="activeTab"
+        @update:model-value="activeTab = $event as 'llm' | 'asr' | 'ocr' | 'diarize'"
+      >
         <TabsList>
           <TabsTrigger value="llm">
             <Server class="size-3.5" />
-            <span>LLM ({{ Object.keys(store.llmProviders).length }})</span>
+            <span>对话 / 翻译 ({{ Object.keys(store.llmProviders).length }})</span>
           </TabsTrigger>
           <TabsTrigger value="asr">
-            <Cloud class="size-3.5" />
-            <span>远程 ASR ({{ asrNames.length }})</span>
+            <AudioLines class="size-3.5" />
+            <span>语音识别 ({{ asrNames.length + store.models.filter((m) => m.category === 'asr' && m.downloaded).length }})</span>
           </TabsTrigger>
-          <TabsTrigger value="local">
-            <Cpu class="size-3.5" />
-            <span>本地模型 ({{ store.models.filter((m) => m.downloaded).length }}/{{ store.models.length }})</span>
+          <TabsTrigger value="ocr">
+            <ScanText class="size-3.5" />
+            <span>字幕 OCR ({{ store.models.filter((m) => m.category === 'ocr' && m.downloaded).length }})</span>
+          </TabsTrigger>
+          <TabsTrigger value="diarize">
+            <Users class="size-3.5" />
+            <span>说话人 ({{ diarizeModels.filter((m) => m.downloaded).length }}/{{ diarizeModels.length }})</span>
           </TabsTrigger>
         </TabsList>
       </Tabs>
     </header>
 
     <!-- =================================================================== -->
-    <!-- Tab 1: LLM Workbench (AstrBot Source Sidebar + Config + Models)     -->
+    <!-- Tab 1: LLM Workbench (AstrBot Source -> Models)                     -->
     <!-- =================================================================== -->
     <div v-if="activeTab === 'llm'" class="flex min-h-0 flex-1 overflow-hidden">
-      <!-- Left: Provider Sources Panel -->
       <aside class="flex w-64 shrink-0 flex-col border-r border-border bg-card">
         <div class="flex items-center justify-between border-b border-border px-3.5 py-2.5">
           <span class="text-xs font-semibold text-muted-foreground">提供商</span>
@@ -644,10 +593,7 @@ watch(asrNames, (ids) => {
             </p>
           </Card>
 
-          <Card
-            v-if="isNewSource"
-            class="border-foreground/40 bg-accent/60 p-3"
-          >
+          <Card v-if="isNewSource" class="border-foreground/40 bg-accent/60 p-3">
             <div class="flex items-center justify-between gap-2">
               <span class="truncate text-sm font-medium">{{ sourceIdInput || '新建提供商' }}</span>
               <Badge variant="outline" class="px-1.5 py-0 text-[10px]">新建</Badge>
@@ -656,13 +602,11 @@ watch(asrNames, (ids) => {
         </div>
       </aside>
 
-      <!-- Right: Source Connection Config + Provider Models Panel -->
       <div
         v-if="selectedSourceId || isNewSource"
         class="flex min-w-0 flex-1 flex-col overflow-y-auto p-5"
       >
         <div class="mx-auto flex w-full max-w-4xl flex-col gap-5">
-          <!-- Upper Section: Provider Source Connection Config -->
           <Card class="p-5">
             <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
@@ -674,12 +618,7 @@ watch(asrNames, (ids) => {
                 </Badge>
               </div>
               <div class="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="xs"
-                  :loading="savingSource"
-                  @click="saveSource(false)"
-                >
+                <Button variant="outline" size="xs" :loading="savingSource" @click="saveSource(false)">
                   保存
                 </Button>
                 <Button
@@ -704,11 +643,7 @@ watch(asrNames, (ids) => {
             <div class="grid gap-3.5 sm:grid-cols-2">
               <div class="space-y-1.5">
                 <Label>提供商 ID</Label>
-                <Input
-                  v-model="sourceIdInput"
-                  :disabled="!isNewSource"
-                  placeholder="openai / claude / deepseek"
-                />
+                <Input v-model="sourceIdInput" :disabled="!isNewSource" placeholder="openai / claude" />
               </div>
 
               <div class="space-y-1.5">
@@ -761,9 +696,7 @@ watch(asrNames, (ids) => {
             </div>
           </Card>
 
-          <!-- Lower Section: ProviderModelsPanel (Configured Models + Available Models) -->
           <Card class="overflow-hidden">
-            <!-- Configured Models -->
             <div class="p-5">
               <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
@@ -773,7 +706,6 @@ watch(asrNames, (ids) => {
                   </Badge>
                 </div>
 
-                <!-- Quick manual model input -->
                 <div class="flex items-center gap-1.5">
                   <Input
                     v-model="manualModelId"
@@ -797,7 +729,7 @@ watch(asrNames, (ids) => {
                 v-if="configuredModelsForSource.length === 0"
                 class="rounded-md border border-dashed border-border p-5 text-center text-xs text-muted-foreground"
               >
-                暂无模型，点击「保存并获取模型」从下方选择，或手动输入添加
+                暂无模型，点击「保存并获取模型」从下方添加
               </div>
 
               <div v-else class="divide-y divide-border rounded-md border border-border">
@@ -860,7 +792,6 @@ watch(asrNames, (ids) => {
 
             <Separator />
 
-            <!-- Available Models Fetched From Source -->
             <div class="bg-muted/20 p-5">
               <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
@@ -895,13 +826,10 @@ watch(asrNames, (ids) => {
                 v-if="availableModels.length === 0"
                 class="rounded-md border border-dashed border-border p-5 text-center text-xs text-muted-foreground"
               >
-                点击「获取模型」拉取该提供商支持的模型列表
+                点击「获取模型」拉取可用模型列表
               </div>
 
-              <div
-                v-else
-                class="grid max-h-72 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2"
-              >
+              <div v-else class="grid max-h-72 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
                 <div
                   v-for="m in filteredAvailableModels"
                   :key="m"
@@ -925,7 +853,6 @@ watch(asrNames, (ids) => {
         </div>
       </div>
 
-      <!-- Empty Right Pane -->
       <div v-else class="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
         <Server class="size-10 opacity-35" />
         <Button size="sm" @click="showPresetDialog = true">
@@ -936,192 +863,204 @@ watch(asrNames, (ids) => {
     </div>
 
     <!-- =================================================================== -->
-    <!-- Tab 2: Remote ASR Workbench                                         -->
+    <!-- Tab 2: ASR (Remote API Grid + Local Offline Grid)                   -->
     <!-- =================================================================== -->
-    <div v-else-if="activeTab === 'asr'" class="flex min-h-0 flex-1 overflow-hidden">
-      <aside class="flex w-64 shrink-0 flex-col border-r border-border bg-card">
-        <div class="flex items-center justify-between border-b border-border px-3.5 py-2.5">
-          <span class="text-xs font-semibold text-muted-foreground">远程 ASR</span>
-          <Button size="xs" @click="showAsrPresetDialog = true">
-            <Plus class="size-3.5" />
-            <span>新增</span>
-          </Button>
-        </div>
-
-        <div class="flex-1 space-y-1.5 overflow-y-auto p-2">
-          <div
-            v-if="asrNames.length === 0 && !isNewAsr"
-            class="p-6 text-center text-xs text-muted-foreground"
-          >
-            暂无配置
+    <div v-else-if="activeTab === 'asr'" class="flex-1 overflow-y-auto p-6">
+      <div class="mx-auto max-w-5xl space-y-6">
+        <!-- Remote ASR Section (AstrBot Grid Mode) -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold">远程 ASR</h2>
+              <Badge variant="secondary" class="text-[10px]">{{ asrNames.length }}</Badge>
+            </div>
+            <Button size="xs" @click="openNewAsrDialog">
+              <Plus class="size-3.5" />
+              <span>新增远程 ASR</span>
+            </Button>
           </div>
 
           <Card
-            v-for="name in asrNames"
-            :key="name"
-            class="cursor-pointer p-3 transition"
-            :class="
-              !isNewAsr && selectedAsrId === name
-                ? 'border-foreground/40 bg-accent/60'
-                : 'hover:border-foreground/20'
-            "
-            @click="selectAsrProvider(name)"
+            v-if="asrNames.length === 0"
+            class="border-dashed p-6 text-center text-xs text-muted-foreground"
           >
-            <div class="flex items-center justify-between gap-2">
-              <span class="truncate text-sm font-medium">{{ name }}</span>
-              <Badge
-                v-if="store.preferences.default_asr_provider === name"
-                variant="default"
-                class="px-1.5 py-0 text-[10px]"
-              >
-                默认
-              </Badge>
-            </div>
-            <p class="mt-1 truncate font-mono text-[11px] text-muted-foreground">
-              {{ store.asrProviders[name]?.model }}
-            </p>
+            暂无远程 ASR 配置
           </Card>
 
-          <Card v-if="isNewAsr" class="border-foreground/40 bg-accent/60 p-3">
-            <div class="flex items-center justify-between gap-2">
-              <span class="truncate text-sm font-medium">{{ asrName || '新建 ASR' }}</span>
-              <Badge variant="outline" class="px-1.5 py-0 text-[10px]">新建</Badge>
-            </div>
-          </Card>
-        </div>
-      </aside>
+          <div v-else class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            <Card v-for="name in asrNames" :key="name" class="flex flex-col justify-between p-4">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="truncate text-sm font-semibold">{{ name }}</span>
+                  <Badge
+                    v-if="store.preferences.default_asr_provider === name"
+                    variant="default"
+                    class="px-1.5 py-0 text-[10px]"
+                  >
+                    默认
+                  </Badge>
+                </div>
+                <p class="mt-1.5 truncate font-mono text-xs text-muted-foreground">
+                  {{ store.asrProviders[name]?.model }}
+                </p>
+                <p class="mt-0.5 truncate text-[11px] text-muted-foreground">
+                  {{ store.asrProviders[name]?.base_url }}
+                </p>
+              </div>
 
-      <div
-        v-if="selectedAsrId || isNewAsr"
-        class="flex min-w-0 flex-1 flex-col overflow-y-auto p-5"
-      >
-        <Card class="mx-auto w-full max-w-3xl p-5">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-sm font-semibold">{{ isNewAsr ? '新增远程 ASR' : selectedAsrId }}</h2>
-            <div class="flex items-center gap-2">
-              <Button
-                v-if="selectedAsrId && store.preferences.default_asr_provider !== selectedAsrId"
-                variant="outline"
-                size="xs"
-                @click="store.savePreferences({ default_asr_provider: selectedAsrId })"
-              >
-                <Star class="size-3.5" />
-                <span>设为默认</span>
-              </Button>
-              <Button
-                v-if="selectedAsrId"
-                variant="outline"
-                size="xs"
-                @click="testAsr(selectedAsrId)"
-              >
-                <Zap class="size-3.5" />
-                <span>测试</span>
-              </Button>
-              <Button size="xs" @click="saveAsr">保存</Button>
-              <Button
-                v-if="selectedAsrId"
-                variant="ghost"
-                size="icon-xs"
-                @click="removeAsr(selectedAsrId)"
-              >
-                <Trash2 class="size-3.5 text-destructive" />
-              </Button>
-            </div>
-          </div>
-
-          <div class="grid gap-3.5 sm:grid-cols-2">
-            <div class="space-y-1.5">
-              <Label>名称</Label>
-              <Input v-model="asrName" :disabled="!isNewAsr" placeholder="openai-whisper" />
-            </div>
-            <div class="space-y-1.5">
-              <Label>模型 ID</Label>
-              <Input v-model="asrForm.model" placeholder="whisper-1" />
-            </div>
-            <div class="space-y-1.5 sm:col-span-2">
-              <Label>API Base URL</Label>
-              <Input v-model="asrForm.base_url" placeholder="https://api.openai.com/v1" />
-            </div>
-            <div class="space-y-1.5">
-              <Label>API Key</Label>
-              <div class="relative flex items-center">
-                <Input
-                  v-model="asrForm.api_key"
-                  :type="showAsrKey ? 'text' : 'password'"
-                  placeholder="sk-..."
-                  class="pr-9"
-                />
+              <div class="mt-3 flex flex-wrap items-center gap-1.5">
+                <Button
+                  v-if="store.preferences.default_asr_provider !== name"
+                  variant="ghost"
+                  size="xs"
+                  class="h-7 px-2 text-[11px]"
+                  @click="store.savePreferences({ default_asr_provider: name })"
+                >
+                  <Star class="size-3" />
+                  <span>默认</span>
+                </Button>
+                <Button variant="outline" size="xs" class="h-7 px-2 text-[11px]" @click="testAsr(name)">
+                  <Zap class="size-3" />
+                  <span>测试</span>
+                </Button>
+                <Button variant="outline" size="xs" class="h-7 px-2 text-[11px]" @click="openEditAsrDialog(name)">
+                  <Pencil class="size-3" />
+                  <span>编辑</span>
+                </Button>
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  class="absolute right-1"
-                  @click="showAsrKey = !showAsrKey"
+                  class="ml-auto"
+                  @click="removeAsr(name)"
                 >
-                  <EyeOff v-if="showAsrKey" class="size-3.5 text-muted-foreground" />
-                  <Eye v-else class="size-3.5 text-muted-foreground" />
+                  <Trash2 class="size-3.5 text-destructive" />
                 </Button>
               </div>
+            </Card>
+          </div>
+        </section>
+
+        <Separator />
+
+        <!-- Local ASR Section -->
+        <section class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold">本地离线 ASR</h2>
+              <Badge variant="secondary" class="text-[10px]">
+                {{ localAsrModels.filter((m) => m.downloaded).length }}/{{ localAsrModels.length }}
+              </Badge>
             </div>
-            <div class="space-y-1.5">
-              <Label>提示词（可选）</Label>
-              <Input v-model="asrPromptStr" />
+            <div class="relative flex items-center">
+              <Search class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+              <Input v-model="asrSearch" placeholder="搜索语音模型..." class="h-8 w-56 pl-8 text-xs" />
             </div>
           </div>
-        </Card>
-      </div>
 
-      <div v-else class="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Cloud class="size-10 opacity-35" />
-        <Button size="sm" @click="showAsrPresetDialog = true">
-          <Plus class="size-4" />
-          <span>新增远程 ASR</span>
-        </Button>
+          <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            <Card v-for="m in localAsrModels" :key="m.id" class="flex flex-col justify-between p-4">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-sm font-semibold">{{ m.id }}</span>
+                    <Badge variant="secondary" class="text-[10px] uppercase">{{ m.engine }}</Badge>
+                    <Badge
+                      v-if="store.preferences.default_local_asr_model === m.id"
+                      variant="default"
+                      class="px-1.5 py-0 text-[10px]"
+                    >
+                      默认
+                    </Badge>
+                  </div>
+                  <Badge v-if="m.downloaded" variant="success" class="gap-1">
+                    <CheckCircle2 class="size-3" />
+                    {{ formatBytes(m.disk_bytes) }}
+                  </Badge>
+                </div>
+                <div class="mt-2 flex flex-wrap gap-2.5 text-[11px] text-muted-foreground">
+                  <span v-if="m.size_label">{{ m.size_label }}</span>
+                  <span v-if="m.ram_mb">RAM {{ m.ram_mb }}MB</span>
+                  <span v-if="formatLanguages(m.language_support)">{{ formatLanguages(m.language_support) }}</span>
+                </div>
+              </div>
+
+              <div class="mt-3">
+                <div v-if="store.modelDownloads[m.id]?.status === 'downloading'" class="space-y-1.5">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="text-muted-foreground">{{ store.modelDownloads[m.id].progress }}%</span>
+                    <Button variant="ghost" size="xs" class="h-6 text-destructive" @click="cancelDownload(m.id)">
+                      <X class="size-3" /> 取消
+                    </Button>
+                  </div>
+                  <Progress :model-value="store.modelDownloads[m.id].progress" />
+                </div>
+
+                <div v-else class="flex items-center gap-1.5">
+                  <Button v-if="!m.downloaded" size="xs" @click="downloadModel(m.id)">
+                    <Download class="size-3.5" />
+                    <span>下载</span>
+                  </Button>
+                  <Button v-else variant="outline" size="xs" class="text-destructive" @click="deleteModel(m.id)">
+                    <Trash2 class="size-3.5" />
+                    <span>删除</span>
+                  </Button>
+                  <Button
+                    v-if="store.preferences.default_local_asr_model !== m.id"
+                    variant="ghost"
+                    size="xs"
+                    class="ml-auto text-[11px]"
+                    @click="store.savePreferences({ default_local_asr_model: m.id })"
+                  >
+                    <Star class="size-3" />
+                    <span>设为默认</span>
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          </div>
+        </section>
       </div>
     </div>
 
     <!-- =================================================================== -->
-    <!-- Tab 3: Local ONNX Models (AstrBot Grid Mode)                        -->
+    <!-- Tab 3: Subtitle OCR Local Models (Grid Mode)                        -->
     <!-- =================================================================== -->
-    <div v-else class="flex-1 overflow-y-auto p-6">
+    <div v-else-if="activeTab === 'ocr'" class="flex-1 overflow-y-auto p-6">
       <div class="mx-auto max-w-5xl space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <Tabs
-            :model-value="modelCategory"
-            @update:model-value="modelCategory = $event as 'all' | 'asr' | 'ocr' | 'diarize'"
+            :model-value="ocrRoleFilter"
+            @update:model-value="ocrRoleFilter = $event as 'all' | 'rec' | 'det'"
           >
             <TabsList>
-              <TabsTrigger value="all">全部 ({{ store.models.length }})</TabsTrigger>
-              <TabsTrigger value="asr">
-                语音 ({{ store.models.filter((m) => m.category === 'asr').length }})
-              </TabsTrigger>
-              <TabsTrigger value="ocr">
-                OCR ({{ store.models.filter((m) => m.category === 'ocr').length }})
-              </TabsTrigger>
-              <TabsTrigger value="diarize">
-                说话人 ({{ store.models.filter((m) => m.category === 'diarize').length }})
-              </TabsTrigger>
+              <TabsTrigger value="all">全部 ({{ store.models.filter((m) => m.category === 'ocr').length }})</TabsTrigger>
+              <TabsTrigger value="rec">识别模型 ({{ store.models.filter((m) => m.category === 'ocr' && m.role === 'rec').length }})</TabsTrigger>
+              <TabsTrigger value="det">检测模型 ({{ store.models.filter((m) => m.category === 'ocr' && m.role === 'det').length }})</TabsTrigger>
             </TabsList>
           </Tabs>
 
           <div class="relative flex items-center">
             <Search class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
-            <Input
-              v-model="modelFilter"
-              placeholder="搜索模型..."
-              class="h-8 w-60 pl-8 text-xs"
-            />
+            <Input v-model="ocrSearch" placeholder="搜索 OCR 模型..." class="h-8 w-56 pl-8 text-xs" />
           </div>
         </div>
 
         <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-          <Card v-for="m in filteredModels" :key="m.id" class="flex flex-col justify-between p-4">
+          <Card v-for="m in localOcrModels" :key="m.id" class="flex flex-col justify-between p-4">
             <div>
               <div class="flex items-center justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="text-sm font-semibold">{{ m.id }}</span>
                   <Badge variant="secondary" class="text-[10px] uppercase">{{ m.engine }}</Badge>
-                  <Badge v-if="m.category === 'ocr' && m.role" variant="outline" class="text-[10px]">
+                  <Badge v-if="m.role" variant="outline" class="text-[10px]">
                     {{ m.role === 'det' ? '检测' : '识别' }}
+                  </Badge>
+                  <Badge
+                    v-if="m.role === 'rec' && store.preferences.default_local_ocr_model === m.id"
+                    variant="default"
+                    class="px-1.5 py-0 text-[10px]"
+                  >
+                    默认
                   </Badge>
                 </div>
                 <Badge v-if="m.downloaded" variant="success" class="gap-1">
@@ -1133,6 +1072,67 @@ watch(asrNames, (ids) => {
                 <span v-if="m.size_label">{{ m.size_label }}</span>
                 <span v-if="m.ram_mb">RAM {{ m.ram_mb }}MB</span>
                 <span v-if="formatLanguages(m.language_support)">{{ formatLanguages(m.language_support) }}</span>
+              </div>
+            </div>
+
+            <div class="mt-3">
+              <div v-if="store.modelDownloads[m.id]?.status === 'downloading'" class="space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-muted-foreground">{{ store.modelDownloads[m.id].progress }}%</span>
+                  <Button variant="ghost" size="xs" class="h-6 text-destructive" @click="cancelDownload(m.id)">
+                    <X class="size-3" /> 取消
+                  </Button>
+                </div>
+                <Progress :model-value="store.modelDownloads[m.id].progress" />
+              </div>
+
+              <div v-else class="flex items-center gap-1.5">
+                <Button v-if="!m.downloaded" size="xs" @click="downloadModel(m.id)">
+                  <Download class="size-3.5" />
+                  <span>下载</span>
+                </Button>
+                <Button v-else variant="outline" size="xs" class="text-destructive" @click="deleteModel(m.id)">
+                  <Trash2 class="size-3.5" />
+                  <span>删除</span>
+                </Button>
+                <Button
+                  v-if="m.role === 'rec' && store.preferences.default_local_ocr_model !== m.id"
+                  variant="ghost"
+                  size="xs"
+                  class="ml-auto text-[11px]"
+                  @click="store.savePreferences({ default_local_ocr_model: m.id })"
+                >
+                  <Star class="size-3" />
+                  <span>设为默认</span>
+                </Button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- Tab 4: Speaker Diarization Models (Grid Mode)                       -->
+    <!-- =================================================================== -->
+    <div v-else class="flex-1 overflow-y-auto p-6">
+      <div class="mx-auto max-w-5xl">
+        <div class="grid gap-3 md:grid-cols-2">
+          <Card v-for="m in diarizeModels" :key="m.id" class="flex flex-col justify-between p-4">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-semibold">{{ m.id }}</span>
+                  <Badge variant="secondary" class="text-[10px] uppercase">{{ m.engine }}</Badge>
+                </div>
+                <Badge v-if="m.downloaded" variant="success" class="gap-1">
+                  <CheckCircle2 class="size-3" />
+                  {{ formatBytes(m.disk_bytes) }}
+                </Badge>
+              </div>
+              <div class="mt-2 flex flex-wrap gap-2.5 text-[11px] text-muted-foreground">
+                <span v-if="m.size_label">{{ m.size_label }}</span>
+                <span v-if="m.ram_mb">RAM {{ m.ram_mb }}MB</span>
               </div>
             </div>
 
@@ -1178,18 +1178,67 @@ watch(asrNames, (ids) => {
       </div>
     </Dialog>
 
-    <!-- ASR Preset Picker Dialog -->
-    <Dialog v-model:open="showAsrPresetDialog" title="选择远程 ASR 模板">
-      <div class="grid gap-2 sm:grid-cols-2">
-        <Card
-          v-for="p in asrPresets"
-          :key="p.id"
-          class="cursor-pointer p-3 transition hover:border-foreground/40 hover:bg-accent/40"
-          @click="startNewAsrPreset(p)"
-        >
-          <div class="text-sm font-medium">{{ p.label }}</div>
-          <div class="mt-0.5 font-mono text-[11px] text-muted-foreground">{{ p.model }}</div>
-        </Card>
+    <!-- Remote ASR Create/Edit Dialog (AstrBot Grid Mode Modal) -->
+    <Dialog v-model:open="showAsrDialog" :title="editingAsrExisting ? `编辑 ${asrName}` : '新增远程 ASR'">
+      <div class="space-y-3.5">
+        <div v-if="!editingAsrExisting" class="flex flex-wrap gap-1.5">
+          <Button
+            v-for="p in asrPresets"
+            :key="p.id"
+            variant="outline"
+            size="xs"
+            @click="applyAsrPreset(p)"
+          >
+            {{ p.label }}
+          </Button>
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="space-y-1.5">
+            <Label>名称</Label>
+            <Input v-model="asrName" :disabled="editingAsrExisting" placeholder="openai-whisper" />
+          </div>
+          <div class="space-y-1.5">
+            <Label>模型 ID</Label>
+            <Input v-model="asrForm.model" placeholder="whisper-1" />
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <Label>API Base URL</Label>
+          <Input v-model="asrForm.base_url" placeholder="https://api.openai.com/v1" />
+        </div>
+
+        <div class="space-y-1.5">
+          <Label>API Key</Label>
+          <div class="relative flex items-center">
+            <Input
+              v-model="asrForm.api_key"
+              :type="showAsrKey ? 'text' : 'password'"
+              placeholder="sk-..."
+              class="pr-9"
+            />
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              class="absolute right-1"
+              @click="showAsrKey = !showAsrKey"
+            >
+              <EyeOff v-if="showAsrKey" class="size-3.5 text-muted-foreground" />
+              <Eye v-else class="size-3.5 text-muted-foreground" />
+            </Button>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <Label>提示词（可选）</Label>
+          <Input v-model="asrPromptStr" />
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <Button variant="outline" size="sm" @click="showAsrDialog = false">取消</Button>
+        <Button size="sm" @click="saveAsr">保存</Button>
       </div>
     </Dialog>
   </div>
