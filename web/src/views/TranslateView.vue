@@ -86,6 +86,8 @@ const selectedProject = computed(
   () => projects.value.find((p) => p.id === selectedId.value) ?? null,
 )
 
+const hasSpeakers = computed(() => items.value.some((i) => !!i.speaker))
+
 const progressPct = computed(() => {
   const p = selectedProject.value
   if (!p || p.counts.total === 0) return 0
@@ -555,9 +557,10 @@ function badgeVariantFor(
             <thead class="border-b border-border bg-muted/50 text-muted-foreground">
               <tr>
                 <th class="w-24 px-3 py-2.5 font-medium">{{ t('translate.colLineTime') }}</th>
-                <th class="w-24 px-3 py-2.5 font-medium">{{ t('translate.colStatus') }}</th>
-                <th class="w-5/12 px-3 py-2.5 font-medium">{{ t('translate.colSource') }}</th>
-                <th class="w-5/12 px-3 py-2.5 font-medium">{{ t('translate.colTarget') }}</th>
+                <th class="w-20 px-3 py-2.5 font-medium">{{ t('translate.colStatus') }}</th>
+                <th v-if="hasSpeakers" class="w-28 px-3 py-2.5 font-medium">{{ t('subtitle.colSpeaker') }}</th>
+                <th class="px-3 py-2.5 font-medium">{{ t('translate.colSource') }}</th>
+                <th class="px-3 py-2.5 font-medium">{{ t('translate.colTarget') }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-border">
@@ -573,10 +576,13 @@ function badgeVariantFor(
                     {{ t(`status.${item.status}`) }}
                   </Badge>
                 </td>
-                <td class="px-3 py-2.5 break-words whitespace-pre-wrap">
-                  <Badge v-if="item.speaker" variant="secondary" class="mr-1.5 text-[10px]">
+                <td v-if="hasSpeakers" class="px-3 py-2.5">
+                  <Badge v-if="item.speaker" variant="secondary" class="max-w-full truncate text-[10px]" :title="item.speaker">
                     {{ item.speaker }}
                   </Badge>
+                  <span v-else class="text-muted-foreground/50">—</span>
+                </td>
+                <td class="px-3 py-2.5 break-words whitespace-pre-wrap">
                   {{ item.source }}
                 </td>
                 <td class="px-3 py-2.5">
