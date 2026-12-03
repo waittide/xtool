@@ -35,6 +35,7 @@ pub struct UiPreferences {
     pub default_llm_provider: String,
     pub default_asr_provider: String,
     pub default_local_asr_model: String,
+    pub default_local_ocr_model: String,
     /// Subtitle export content mode: source_only | target_only | source_then_target | target_then_source
     pub subtitle_export_mode: String,
     /// Subtitle export format: srt | vtt | ass | txt
@@ -50,6 +51,7 @@ impl Default for UiPreferences {
             default_llm_provider: String::new(),
             default_asr_provider: String::new(),
             default_local_asr_model: "sense-voice".to_string(),
+            default_local_ocr_model: "ocr-chinese".to_string(),
             subtitle_export_mode: "source_then_target".to_string(),
             subtitle_export_format: "srt".to_string(),
         }

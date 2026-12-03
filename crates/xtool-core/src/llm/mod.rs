@@ -86,6 +86,15 @@ pub(crate) trait StyleClient: Send + Sync {
         config: &LlmConfig,
         http: &reqwest::Client,
     ) -> Result<Vec<String>, LlmError>;
+
+    async fn ocr_image(
+        &self,
+        config: &LlmConfig,
+        http: &reqwest::Client,
+        image_base64: &str,
+        mime_type: &str,
+        prompt: &str,
+    ) -> Result<String, LlmError>;
 }
 
 pub(crate) enum ApiClient {
@@ -129,6 +138,30 @@ impl ApiClient {
             ApiClient::Message(c) => c.models(config, http).await,
             ApiClient::Response(c) => c.models(config, http).await,
             ApiClient::Completion(c) => c.models(config, http).await,
+        }
+    }
+
+    async fn ocr_image(
+        &self,
+        config: &LlmConfig,
+        http: &reqwest::Client,
+        image_base64: &str,
+        mime_type: &str,
+        prompt: &str,
+    ) -> Result<String, LlmError> {
+        match self {
+            ApiClient::Message(c) => {
+                c.ocr_image(config, http, image_base64, mime_type, prompt)
+                    .await
+            }
+            ApiClient::Response(c) => {
+                c.ocr_image(config, http, image_base64, mime_type, prompt)
+                    .await
+            }
+            ApiClient::Completion(c) => {
+                c.ocr_image(config, http, image_base64, mime_type, prompt)
+                    .await
+            }
         }
     }
 }
@@ -208,6 +241,54 @@ impl LlmClient {
     pub async fn models(&self) -> Result<Vec<String>, LlmError> {
         self.style.models(&self.config, &self.http).await
     }
+
+    /// Transcribe subtitle text from an image frame using a multimodal Vision LLM.
+    pub async fn ocr_image(
+        &self,
+        image_bytes: &[u8],
+        mime_type: &str,
+        language_hint: Option<&str>,
+        timeout: Option<Duration>,
+    ) -> Result<String, LlmError> {
+        use base64::Engine as _;
+        let b64 = base64::engine::general_purpose::STANDARD.encode(image_bytes);
+        let lang_clause = match language_hint.map(str::trim) {
+            Some(l) if !l.is_empty() && l != "auto" => {
+                format!(" Expected subtitle language: {l}.")
+            }
+            _ => String::new(),
+        };
+        let prompt = format!(
+            "Extract ONLY the subtitle text visible in this image verbatim.{lang_clause} Preserve intentional line breaks between subtitle lines. Output nothing else (no markdown fences, no commentary). If there is no subtitle text in the image, output an empty string."
+        );
+        let fut = self
+            .style
+            .ocr_image(&self.config, &self.http, &b64, mime_type, &prompt);
+        let raw = match timeout {
+            Some(t) => tokio::time::timeout(t, fut)
+                .await
+                .map_err(|_| LlmError::Timeout)??,
+            None => fut.await?,
+        };
+        Ok(clean_vlm_ocr_output(&raw))
+    }
+}
+
+fn clean_vlm_ocr_output(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("none")
+        || trimmed.eq_ignore_ascii_case("empty")
+        || trimmed == "\"\""
+        || trimmed == "''"
+    {
+        return String::new();
+    }
+    trimmed
+        .trim_start_matches("```")
+        .trim_end_matches("```")
+        .trim()
+        .to_string()
 }
 
 pub(crate) fn trim_base_url(base_url: &str) -> &str {

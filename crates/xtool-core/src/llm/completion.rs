@@ -121,4 +121,45 @@ impl StyleClient for Client {
             fetch(http.get(&url).bearer_auth(&config.api_key), None::<&()>).await?;
         Ok(parsed.data.into_iter().map(|m| m.id).collect())
     }
+
+    async fn ocr_image(
+        &self,
+        config: &LlmConfig,
+        http: &reqwest::Client,
+        image_base64: &str,
+        mime_type: &str,
+        prompt: &str,
+    ) -> Result<String, LlmError> {
+        let data_url = format!("data:{mime_type};base64,{image_base64}");
+        let mut body = serde_json::json!({
+            "model": config.model,
+            "messages": [{
+                "role": "user",
+                "content": [
+                    { "type": "image_url", "image_url": { "url": data_url } },
+                    { "type": "text", "text": prompt },
+                ]
+            }],
+        });
+        if let Some(t) = config.temperature {
+            body["temperature"] = serde_json::json!(t);
+        }
+        let url = format!("{}/chat/completions", trim_base_url(&config.base_url));
+        let parsed: Response =
+            fetch(http.post(&url).bearer_auth(&config.api_key), Some(&body)).await?;
+
+        match parsed
+            .choices
+            .first()
+            .and_then(|c| c.message.content.as_ref())
+        {
+            Some(Content::String(s)) => Ok(s.clone()),
+            Some(Content::Parts(parts)) => Ok(parts
+                .iter()
+                .filter_map(|p| p.text.clone())
+                .collect::<Vec<_>>()
+                .join("\n")),
+            None => Ok(String::new()),
+        }
+    }
 }

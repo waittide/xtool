@@ -110,4 +110,51 @@ impl StyleClient for Client {
         .await?;
         Ok(parsed.data.into_iter().map(|m| m.id).collect())
     }
+
+    async fn ocr_image(
+        &self,
+        config: &LlmConfig,
+        http: &reqwest::Client,
+        image_base64: &str,
+        mime_type: &str,
+        prompt: &str,
+    ) -> Result<String, LlmError> {
+        let mut body = serde_json::json!({
+            "model": config.model,
+            "max_tokens": 512,
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": mime_type,
+                            "data": image_base64
+                        }
+                    },
+                    { "type": "text", "text": prompt }
+                ]
+            }]
+        });
+        if let Some(t) = config.temperature {
+            body["temperature"] = serde_json::json!(t);
+        }
+        let url = format!("{}/messages", trim_base_url(&config.base_url));
+        let parsed: Response = fetch(
+            http.post(&url)
+                .header("x-api-key", &config.api_key)
+                .header("anthropic-version", "2023-06-01"),
+            Some(&body),
+        )
+        .await?;
+
+        Ok(parsed
+            .content
+            .iter()
+            .filter(|b| b.kind == "text")
+            .filter_map(|b| b.text.clone())
+            .collect::<Vec<_>>()
+            .join("\n"))
+    }
 }
