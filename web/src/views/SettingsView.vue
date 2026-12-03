@@ -31,11 +31,13 @@ const localOcrModels = computed(() =>
   store.models.filter((m) => m.category === 'ocr' && m.role === 'rec'),
 )
 
-const themes: Array<{ value: UiPreferences['theme']; label: string; icon: typeof Sun }> = [
-  { value: 'system', label: '跟随系统', icon: Monitor },
-  { value: 'light', label: '浅色', icon: Sun },
-  { value: 'dark', label: '深色', icon: Moon },
-]
+const themes = computed<Array<{ value: UiPreferences['theme']; label: string; icon: typeof Sun }>>(
+  () => [
+    { value: 'system', label: t('settings.themeSystem'), icon: Monitor },
+    { value: 'light', label: t('settings.themeLight'), icon: Sun },
+    { value: 'dark', label: t('settings.themeDark'), icon: Moon },
+  ],
+)
 
 const formats: Array<{ value: SubtitleFormat; label: string }> = [
   { value: 'srt', label: 'SRT (.srt)' },
@@ -69,7 +71,7 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
         <!-- General -->
         <Card v-if="activeTab === 'general'" class="divide-y divide-border">
           <div class="flex items-center justify-between gap-4 p-4">
-            <Label>界面语言</Label>
+            <Label>{{ t('settings.uiLanguage') }}</Label>
             <Select
               :model-value="store.preferences.locale"
               @update:model-value="store.savePreferences({ locale: $event as UiPreferences['locale'] })"
@@ -85,13 +87,13 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
           </div>
 
           <div class="flex items-center justify-between gap-4 p-4">
-            <Label>默认 LLM</Label>
+            <Label>{{ t('settings.defaultLlm') }}</Label>
             <Select
               :model-value="store.preferences.default_llm_provider || undefined"
               @update:model-value="store.savePreferences({ default_llm_provider: $event })"
             >
               <SelectTrigger size="sm" class="w-44">
-                <SelectValue placeholder="未设置" />
+                <SelectValue :placeholder="t('common.unset')" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="name in llmNames" :key="name" :value="name">{{ name }}</SelectItem>
@@ -100,13 +102,13 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
           </div>
 
           <div class="flex items-center justify-between gap-4 p-4">
-            <Label>默认远程 ASR</Label>
+            <Label>{{ t('settings.defaultRemoteAsr') }}</Label>
             <Select
               :model-value="store.preferences.default_asr_provider || undefined"
               @update:model-value="store.savePreferences({ default_asr_provider: $event })"
             >
               <SelectTrigger size="sm" class="w-44">
-                <SelectValue placeholder="未设置" />
+                <SelectValue :placeholder="t('common.unset')" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="name in asrNames" :key="name" :value="name">{{ name }}</SelectItem>
@@ -115,7 +117,7 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
           </div>
 
           <div class="flex items-center justify-between gap-4 p-4">
-            <Label>默认本地 ASR</Label>
+            <Label>{{ t('settings.defaultLocalAsr') }}</Label>
             <Select
               :model-value="store.preferences.default_local_asr_model"
               @update:model-value="store.savePreferences({ default_local_asr_model: $event })"
@@ -132,7 +134,7 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
           </div>
 
           <div class="flex items-center justify-between gap-4 p-4">
-            <Label>默认本地 OCR</Label>
+            <Label>{{ t('settings.defaultLocalOcr') }}</Label>
             <Select
               :model-value="store.preferences.default_local_ocr_model"
               @update:model-value="store.savePreferences({ default_local_ocr_model: $event })"
@@ -149,13 +151,13 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
           </div>
 
           <div class="flex items-center justify-between gap-4 p-4">
-            <Label>默认远程 OCR</Label>
+            <Label>{{ t('settings.defaultRemoteOcr') }}</Label>
             <Select
               :model-value="store.preferences.default_remote_ocr_provider || undefined"
               @update:model-value="store.savePreferences({ default_remote_ocr_provider: $event })"
             >
               <SelectTrigger size="sm" class="w-44">
-                <SelectValue placeholder="未设置" />
+                <SelectValue :placeholder="t('common.unset')" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="name in visionLlmNames" :key="name" :value="name">
@@ -166,7 +168,7 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
           </div>
 
           <div class="flex items-center justify-between gap-4 p-4">
-            <Label>默认字幕格式</Label>
+            <Label>{{ t('settings.defaultSubtitleFormat') }}</Label>
             <Select
               :model-value="store.preferences.subtitle_export_format"
               @update:model-value="store.savePreferences({ subtitle_export_format: $event as SubtitleFormat })"
@@ -183,7 +185,7 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
           </div>
 
           <div class="flex items-center justify-between gap-4 p-4">
-            <Label>默认导出内容</Label>
+            <Label>{{ t('settings.defaultExportMode') }}</Label>
             <Select
               :model-value="store.preferences.subtitle_export_mode"
               @update:model-value="store.savePreferences({ subtitle_export_mode: $event as SubtitleExportMode })"
@@ -202,7 +204,7 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
 
         <!-- Appearance -->
         <Card v-else class="p-5">
-          <Label class="mb-3 block">主题</Label>
+          <Label class="mb-3 block">{{ t('settings.theme') }}</Label>
           <div class="grid grid-cols-3 gap-3">
             <Card
               v-for="item in themes"

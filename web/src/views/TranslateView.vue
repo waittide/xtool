@@ -16,6 +16,7 @@ import {
   Upload,
 } from 'lucide-vue-next'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import SubtitleExportBar from '@/components/SubtitleExportBar.vue'
 import {
@@ -43,6 +44,7 @@ import type { TranslateItemView, TranslateProjectSummary } from '@/types/api'
 
 const store = useSystemStore()
 const route = useRoute()
+const { t } = useI18n()
 
 const projects = ref<TranslateProjectSummary[]>([])
 const showProjectList = ref(true)
@@ -140,7 +142,7 @@ onMounted(async () => {
         scheduleReloadItems()
       }
     } else if (ev.kind === 'error') {
-      store.notify(String(ev.payload.message ?? '翻译任务异常'), 'error')
+      store.notify(String(ev.payload.message ?? t('toast.translateTaskError')), 'error')
     }
   })
 })
@@ -173,7 +175,7 @@ function onFileInputChange(e: Event) {
 
 async function submitUploadProject() {
   if (uploadFiles.value.length === 0) {
-    store.notify('请先选择要翻译的文件 (.txt / .srt / .vtt / .ass)', 'error')
+    store.notify(t('toast.pickTranslateFilesFirst'), 'error')
     return
   }
   creating.value = true
@@ -194,9 +196,9 @@ async function submitUploadProject() {
     showNewDialog.value = false
     uploadFiles.value = []
     newName.value = ''
-    store.notify(`已创建翻译工程: ${created.name}`, 'success')
+    store.notify(t('toast.translateProjectCreated', { name: created.name }), 'success')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '创建工程失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.createProjectFailed'), 'error')
   } finally {
     creating.value = false
   }
@@ -225,9 +227,9 @@ async function importFromDesktop(folder: boolean) {
     selectedId.value = created.id
     showNewDialog.value = false
     newName.value = ''
-    store.notify(`已从本地导入工程: ${created.name}`, 'success')
+    store.notify(t('toast.localImportCreated', { name: created.name }), 'success')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '本地导入失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.localImportFailed'), 'error')
   } finally {
     creating.value = false
   }
@@ -239,22 +241,22 @@ async function startSelected() {
     const updated = await api.startTranslate(selectedProject.value.id)
     const idx = projects.value.findIndex((p) => p.id === updated.id)
     if (idx >= 0) projects.value[idx] = updated
-    store.notify('翻译任务已启动', 'success')
+    store.notify(t('toast.translateStarted'), 'success')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '启动失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.startFailed'), 'error')
   }
 }
 
 async function pauseSelected() {
   if (!selectedProject.value) return
   await api.pauseTranslate(selectedProject.value.id)
-  store.notify('正在暂停翻译...', 'info')
+  store.notify(t('toast.translatePausing'), 'info')
 }
 
 async function retryFailedSelected() {
   if (!selectedProject.value) return
   const res = await api.retryFailedTranslate(selectedProject.value.id)
-  store.notify(`已将 ${res.requeued} 条失败项重新加入队列`, 'success')
+  store.notify(t('toast.requeuedFailed', { n: res.requeued }), 'success')
   await loadItems()
 }
 
@@ -267,7 +269,7 @@ async function changeProjectProvider(provider: string) {
     const idx = projects.value.findIndex((p) => p.id === updated.id)
     if (idx >= 0) projects.value[idx] = updated
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '更新配置失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.updateConfigFailed'), 'error')
   }
 }
 
@@ -277,7 +279,7 @@ async function removeProject(id: string) {
   if (selectedId.value === id) {
     selectedId.value = projects.value[0]?.id ?? null
   }
-  store.notify('已删除翻译工程', 'info')
+  store.notify(t('toast.translateProjectDeleted'), 'info')
 }
 
 function startEdit(item: TranslateItemView) {
@@ -291,7 +293,7 @@ async function saveEdit(item: TranslateItemView) {
   item.target = editingDraft.value
   item.status = 'success'
   editingKey.value = null
-  store.notify('译文已保存', 'success')
+  store.notify(t('toast.translationSaved'), 'success')
 }
 
 function badgeVariantFor(
@@ -320,16 +322,16 @@ function badgeVariantFor(
       class="flex w-60 shrink-0 flex-col border-r border-border bg-card"
     >
       <div class="flex items-center justify-between border-b border-border px-3.5 py-2.5">
-        <h2 class="text-sm font-semibold">翻译工程</h2>
+        <h2 class="text-sm font-semibold">{{ t('translate.projects') }}</h2>
         <div class="flex items-center gap-1">
           <Button size="xs" @click="showNewDialog = true">
             <Plus class="size-3.5" />
-            <span>新建</span>
+            <span>{{ t('common.new') }}</span>
           </Button>
           <Button
             variant="ghost"
             size="icon-xs"
-            title="收起工程列表"
+            :title="t('translate.collapseProjects')"
             @click="showProjectList = false"
           >
             <PanelLeftClose class="size-3.5" />
@@ -339,7 +341,7 @@ function badgeVariantFor(
 
       <div class="flex-1 space-y-2 overflow-y-auto p-2.5">
         <div v-if="projects.length === 0" class="p-6 text-center text-xs text-muted-foreground">
-          暂无工程
+          {{ t('translate.emptyProjects') }}
         </div>
         <Card
           v-for="p in projects"
@@ -384,7 +386,7 @@ function badgeVariantFor(
               v-if="!showProjectList"
               variant="outline"
               size="icon-xs"
-              title="展开工程列表"
+              :title="t('translate.expandProjects')"
               @click="showProjectList = true"
             >
               <PanelLeftOpen class="size-3.5" />
@@ -392,15 +394,24 @@ function badgeVariantFor(
             <div class="min-w-0">
               <div class="flex items-center gap-2">
                 <h1 class="truncate text-base font-semibold tracking-tight">{{ selectedProject.name }}</h1>
-                <Badge variant="outline" class="text-[10px] uppercase">{{ selectedProject.kind }}</Badge>
+                <Badge variant="outline" class="text-[10px]">
+                  {{ t(`projectKind.${selectedProject.kind}`) }}
+                </Badge>
                 <Badge :variant="badgeVariantFor(selectedProject.run_status)" class="text-[10px]">
-                  {{ selectedProject.run_status }}
+                  {{ t(`status.${selectedProject.run_status}`) }}
                 </Badge>
               </div>
               <p class="mt-0.5 text-xs text-muted-foreground">
-                {{ selectedProject.source_language }} → {{ selectedProject.target_language }} ·
-                成功 {{ selectedProject.counts.success }} · 失败 {{ selectedProject.counts.failure }} ·
-                待翻 {{ selectedProject.counts.waiting }} · Tokens {{ selectedProject.token_usage.input + selectedProject.token_usage.output }}
+                {{
+                  t('translate.statsSummary', {
+                    src: selectedProject.source_language,
+                    tgt: selectedProject.target_language,
+                    ok: selectedProject.counts.success,
+                    fail: selectedProject.counts.failure,
+                    wait: selectedProject.counts.waiting,
+                    tokens: selectedProject.token_usage.input + selectedProject.token_usage.output,
+                  })
+                }}
               </p>
             </div>
           </div>
@@ -411,7 +422,7 @@ function badgeVariantFor(
               @update:model-value="changeProjectProvider"
             >
               <SelectTrigger size="sm" class="w-40">
-                <SelectValue placeholder="选择 LLM Provider" />
+                <SelectValue :placeholder="t('translate.selectLlm')" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="name in providerNames" :key="name" :value="name">
@@ -422,11 +433,11 @@ function badgeVariantFor(
 
             <Button v-if="selectedProject.run_status !== 'running'" size="sm" @click="startSelected">
               <Play class="size-3.5" />
-              <span>开始翻译</span>
+              <span>{{ t('translate.start') }}</span>
             </Button>
             <Button v-else size="sm" variant="secondary" @click="pauseSelected">
               <Pause class="size-3.5" />
-              <span>暂停</span>
+              <span>{{ t('translate.pause') }}</span>
             </Button>
 
             <Button
@@ -437,7 +448,7 @@ function badgeVariantFor(
               @click="retryFailedSelected"
             >
               <RotateCcw class="size-3.5" />
-              <span>重试失败 ({{ selectedProject.counts.failure }})</span>
+              <span>{{ t('translate.retryFailed', { n: selectedProject.counts.failure }) }}</span>
             </Button>
           </div>
         </div>
@@ -449,8 +460,8 @@ function badgeVariantFor(
               @update:model-value="statusFilter = $event; offset = 0"
             >
               <TabsList>
-                <TabsTrigger v-for="st in ['all', 'success', 'failure', 'translating', 'waiting']" :key="st" :value="st" class="capitalize">
-                  {{ st }}
+                <TabsTrigger v-for="st in ['all', 'success', 'failure', 'translating', 'waiting']" :key="st" :value="st">
+                  {{ t(`status.${st}`) }}
                 </TabsTrigger>
               </TabsList>
             </Tabs>
@@ -459,7 +470,7 @@ function badgeVariantFor(
               <Search class="pointer-events-none absolute top-2 left-2.5 size-3.5 text-muted-foreground" />
               <Input
                 v-model="searchQuery"
-                placeholder="搜索原文或译文..."
+                :placeholder="t('translate.searchPlaceholder')"
                 class="h-8 w-52 pl-8 text-xs"
               />
             </form>
@@ -480,10 +491,10 @@ function badgeVariantFor(
           <table class="w-full table-fixed text-left text-xs">
             <thead class="border-b border-border bg-muted/50 text-muted-foreground">
               <tr>
-                <th class="w-24 px-3 py-2.5 font-medium">行 / 时间</th>
-                <th class="w-24 px-3 py-2.5 font-medium">状态</th>
-                <th class="w-5/12 px-3 py-2.5 font-medium">原文</th>
-                <th class="w-5/12 px-3 py-2.5 font-medium">译文</th>
+                <th class="w-24 px-3 py-2.5 font-medium">{{ t('translate.colLineTime') }}</th>
+                <th class="w-24 px-3 py-2.5 font-medium">{{ t('translate.colStatus') }}</th>
+                <th class="w-5/12 px-3 py-2.5 font-medium">{{ t('translate.colSource') }}</th>
+                <th class="w-5/12 px-3 py-2.5 font-medium">{{ t('translate.colTarget') }}</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-border">
@@ -496,7 +507,7 @@ function badgeVariantFor(
                 </td>
                 <td class="px-3 py-2.5">
                   <Badge :variant="badgeVariantFor(item.status)" class="text-[10px]">
-                    {{ item.status }}
+                    {{ t(`status.${item.status}`) }}
                   </Badge>
                 </td>
                 <td class="px-3 py-2.5 break-words whitespace-pre-wrap">
@@ -518,7 +529,7 @@ function badgeVariantFor(
                     @click="startEdit(item)"
                   >
                     <span v-if="item.target">{{ item.target }}</span>
-                    <span v-else-if="item.reason" class="text-destructive">错误: {{ item.reason }}</span>
+                    <span v-else-if="item.reason" class="text-destructive">{{ t('common.error') }}: {{ item.reason }}</span>
                     <span v-else class="italic text-muted-foreground">—</span>
                   </div>
                 </td>
@@ -529,7 +540,15 @@ function badgeVariantFor(
 
         <!-- Pagination -->
         <div v-if="totalItems > limit" class="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-          <span>显示 {{ offset + 1 }} - {{ Math.min(offset + limit, totalItems) }} / 共 {{ totalItems }} 条</span>
+          <span>
+            {{
+              t('translate.pagination', {
+                from: offset + 1,
+                to: Math.min(offset + limit, totalItems),
+                total: totalItems,
+              })
+            }}
+          </span>
           <div class="flex gap-2">
             <Button
               variant="outline"
@@ -537,7 +556,7 @@ function badgeVariantFor(
               :disabled="offset === 0"
               @click="offset = Math.max(0, offset - limit)"
             >
-              上一页
+              {{ t('common.prevPage') }}
             </Button>
             <Button
               variant="outline"
@@ -545,7 +564,7 @@ function badgeVariantFor(
               :disabled="offset + limit >= totalItems"
               @click="offset += limit"
             >
-              下一页
+              {{ t('common.nextPage') }}
             </Button>
           </div>
         </div>
@@ -554,23 +573,23 @@ function badgeVariantFor(
 
     <section v-else class="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
       <FileText class="size-10 opacity-40" />
-      <p class="text-sm">选择或新建工程</p>
+      <p class="text-sm">{{ t('translate.selectOrCreate') }}</p>
     </section>
 
     <!-- New Project Dialog -->
-    <Dialog v-model:open="showNewDialog" title="新建翻译工程">
+    <Dialog v-model:open="showNewDialog" :title="t('translate.newDialogTitle')">
       <div class="space-y-4">
         <div class="space-y-1.5">
-          <Label>名称</Label>
-          <Input v-model="newName" placeholder="留空自动取文件名" />
+          <Label>{{ t('common.name') }}</Label>
+          <Input v-model="newName" :placeholder="t('translate.namePlaceholder')" />
         </div>
 
         <div class="grid grid-cols-2 gap-3">
           <div class="space-y-1.5">
-            <Label>源语言</Label>
+            <Label>{{ t('translate.sourceLang') }}</Label>
             <Select v-model="newSourceLang">
               <SelectTrigger>
-                <SelectValue placeholder="源语言" />
+                <SelectValue :placeholder="t('translate.sourceLang')" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="l in store.languages" :key="l.code" :value="l.code">
@@ -580,10 +599,10 @@ function badgeVariantFor(
             </Select>
           </div>
           <div class="space-y-1.5">
-            <Label>目标语言</Label>
+            <Label>{{ t('translate.targetLang') }}</Label>
             <Select v-model="newTargetLang">
               <SelectTrigger>
-                <SelectValue placeholder="目标语言" />
+                <SelectValue :placeholder="t('translate.targetLang')" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="l in store.languages" :key="l.code" :value="l.code">
@@ -596,10 +615,10 @@ function badgeVariantFor(
 
         <div class="grid grid-cols-3 gap-3">
           <div class="col-span-2 space-y-1.5">
-            <Label>LLM Provider</Label>
+            <Label>LLM</Label>
             <Select v-model="newProvider">
               <SelectTrigger>
-                <SelectValue placeholder="选择 LLM Provider" />
+                <SelectValue :placeholder="t('translate.selectLlm')" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="name in providerNames" :key="name" :value="name">
@@ -609,7 +628,7 @@ function badgeVariantFor(
             </Select>
           </div>
           <div class="space-y-1.5">
-            <Label>并发数</Label>
+            <Label>{{ t('translate.concurrency') }}</Label>
             <Input v-model="newTaskLimit" type="number" min="1" max="32" />
           </div>
         </div>
@@ -625,29 +644,29 @@ function badgeVariantFor(
           />
           <Button variant="secondary" size="sm" @click="triggerFilePick">
             <Upload class="size-4" />
-            <span>选择文件 (.txt / .srt / .vtt / .ass)</span>
+            <span>{{ t('translate.pickFiles') }}</span>
           </Button>
           <p v-if="uploadFiles.length > 0" class="mt-2 flex items-center justify-center gap-1 text-xs text-success">
-            <Check class="size-3.5" /> 已选择 {{ uploadFiles.length }} 个文件
+            <Check class="size-3.5" /> {{ t('translate.selectedFiles', { n: uploadFiles.length }) }}
           </p>
 
           <div v-if="desktopCapable" class="mt-3 flex justify-center gap-2 border-t border-border pt-3">
             <Button variant="outline" size="xs" @click="importFromDesktop(false)">
               <FileText class="size-3.5" />
-              <span>桌面端选文件</span>
+              <span>{{ t('translate.desktopPickFile') }}</span>
             </Button>
             <Button variant="outline" size="xs" @click="importFromDesktop(true)">
               <FolderOpen class="size-3.5" />
-              <span>桌面端选文件夹</span>
+              <span>{{ t('translate.desktopPickFolder') }}</span>
             </Button>
           </div>
         </div>
       </div>
 
       <div class="flex justify-end gap-2 pt-2">
-        <Button variant="outline" size="sm" @click="showNewDialog = false">取消</Button>
+        <Button variant="outline" size="sm" @click="showNewDialog = false">{{ t('common.cancel') }}</Button>
         <Button size="sm" :loading="creating" :disabled="uploadFiles.length === 0" @click="submitUploadProject">
-          上传并创建
+          {{ t('translate.uploadAndCreate') }}
         </Button>
       </div>
     </Dialog>

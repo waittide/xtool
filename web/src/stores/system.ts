@@ -149,9 +149,9 @@ export const useSystemStore = defineStore('system', () => {
         if (status === 'completed' || status === 'failed') {
           void refreshModels()
           if (status === 'completed') {
-            notify(`模型 ${modelId} 下载完成`, 'success')
+            notify(i18n.global.t('toast.modelDownloadDone', { id: modelId }), 'success')
           } else if (error) {
-            notify(`模型 ${modelId} 下载失败: ${error}`, 'error')
+            notify(i18n.global.t('toast.modelDownloadFailed', { id: modelId, error }), 'error')
           }
         }
       }
@@ -173,7 +173,7 @@ export const useSystemStore = defineStore('system', () => {
     try {
       preferences.value = await api.updatePreferences(next)
     } catch (err) {
-      notify(err instanceof Error ? err.message : '保存偏好失败', 'error')
+      notify(err instanceof Error ? err.message : i18n.global.t('toast.savePrefsFailed'), 'error')
     }
   }
 

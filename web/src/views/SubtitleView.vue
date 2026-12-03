@@ -33,6 +33,7 @@ import {
   VolumeX,
 } from 'lucide-vue-next'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import SubtitleExportBar from '@/components/SubtitleExportBar.vue'
 import {
@@ -73,6 +74,7 @@ import type {
 
 const store = useSystemStore()
 const router = useRouter()
+const { t } = useI18n()
 
 // ---- Projects & Shell ----
 const projects = ref<SubtitleProjectSummary[]>([])
@@ -237,22 +239,14 @@ function speakerSegmentCount(speakerId: string): number {
   return current.value?.segments.filter((s) => s.speaker_id === speakerId).length ?? 0
 }
 
-const ocrModelLabels: Record<string, string> = {
-  'ocr-chinese': '中文 / 日文 / 英文 (v5)',
-  'ocr-english': '英语 (v5)',
-  'ocr-latin': '拉丁语系 32 语 (v5)',
-  'ocr-korean': '韩语 (v5)',
-  'ocr-eslav': '俄/乌/保/白斯拉夫 (v5)',
-  'ocr-thai': '泰语 (v5)',
-  'ocr-greek': '希腊语 (v5)',
-  'ocr-arabic': '阿拉伯/波斯/乌尔都 (v3)',
-  'ocr-hindi': '印地/梵文/尼泊尔 (v3)',
-  'ocr-tamil': '泰米尔语 (v3)',
-  'ocr-telugu': '泰卢固语 (v3)',
+function ocrModelLabel(id: string): string {
+  const key = `ocrModels.${id}`
+  const translated = t(key)
+  return translated === key ? id : translated
 }
 
-const asrLanguages = [
-  { value: 'auto', label: '自动检测' },
+const asrLanguages = computed(() => [
+  { value: 'auto', label: t('subtitle.autoDetect') },
   { value: 'zh', label: '中文' },
   { value: 'en', label: 'English' },
   { value: 'ja', label: '日本語' },
@@ -261,7 +255,7 @@ const asrLanguages = [
   { value: 'de', label: 'Deutsch' },
   { value: 'es', label: 'Español' },
   { value: 'ru', label: 'Русский' },
-]
+])
 
 const playbackRates = ['0.75', '1', '1.25', '1.5', '2']
 
@@ -619,9 +613,9 @@ async function onUploadFile(e: Event) {
     await loadProjects()
     selectedId.value = created.id
     current.value = created
-    store.notify(`已导入: ${created.name}`, 'success')
+    store.notify(t('toast.imported', { name: created.name }), 'success')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '上传失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.uploadFailed'), 'error')
   } finally {
     uploading.value = false
     input.value = ''
@@ -650,9 +644,9 @@ async function importDesktopMedia() {
     await loadProjects()
     selectedId.value = created.id
     current.value = created
-    store.notify(`已导入: ${created.name}`, 'success')
+    store.notify(t('toast.imported', { name: created.name }), 'success')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '导入失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.importFailed'), 'error')
   } finally {
     uploading.value = false
   }
@@ -677,9 +671,9 @@ async function extractTextTrack(track: EmbeddedSubtitleTrack, target: SubtitleWr
     dirty.value = false
     if (target === 'translation') showTranslationCol.value = true
     await loadProjects()
-    store.notify(target === 'source' ? '已提取为原文' : '已提取为译文', 'success')
+    store.notify(target === 'source' ? t('toast.extractedSource') : t('toast.extractedTarget'), 'success')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '提取失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.extractFailed'), 'error')
   } finally {
     extractingTrack.value = null
   }
@@ -699,9 +693,9 @@ async function startTranscribe() {
     current.value.status = 'preparing'
     current.value.progress = 2
     current.value.error_message = null
-    store.notify('已开始语音转写', 'info')
+    store.notify(t('toast.transcribeStarted'), 'info')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '启动转写失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.transcribeStartFailed'), 'error')
   }
 }
 
@@ -712,16 +706,16 @@ async function startOcr() {
     current.value.status = 'preparing'
     current.value.progress = 2
     current.value.error_message = null
-    store.notify('已开始字幕 OCR', 'info')
+    store.notify(t('toast.ocrStarted'), 'info')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '启动 OCR 失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.ocrStartFailed'), 'error')
   }
 }
 
 async function cancelJob() {
   if (!current.value) return
   await api.cancelTranscribe(current.value.id)
-  store.notify('已请求取消', 'info')
+  store.notify(t('toast.cancelRequested'), 'info')
 }
 
 // ---- Subtitle Cue Editing ----
@@ -771,9 +765,9 @@ async function saveEdits() {
     )
     dirty.value = false
     await loadProjects()
-    store.notify('字幕已保存', 'success')
+    store.notify(t('toast.subtitleSaved'), 'success')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '保存失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.saveFailed'), 'error')
   } finally {
     saving.value = false
   }
@@ -782,7 +776,7 @@ async function saveEdits() {
 async function sendToTranslate() {
   if (!current.value) return
   if (!sendProvider.value) {
-    store.notify('请先在「模型」中配置 LLM', 'error')
+    store.notify(t('toast.configureLlmFirst'), 'error')
     return
   }
   try {
@@ -792,10 +786,10 @@ async function sendToTranslate() {
       provider: sendProvider.value,
     })
     showSendDialog.value = false
-    store.notify('已发送到翻译', 'success')
+    store.notify(t('toast.sentToTranslate'), 'success')
     await router.push({ path: '/translate', query: { project: created.id } })
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '发送失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.sendFailed'), 'error')
   }
 }
 
@@ -806,9 +800,9 @@ async function syncFromTranslate() {
     dirty.value = false
     showTranslationCol.value = true
     await loadProjects()
-    store.notify('已同步译文', 'success')
+    store.notify(t('toast.syncedTranslation'), 'success')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '同步失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.syncFailed'), 'error')
   }
 }
 
@@ -818,7 +812,7 @@ async function removeProject(id: string) {
   if (selectedId.value === id) {
     selectedId.value = projects.value[0]?.id ?? null
   }
-  store.notify('已删除项目', 'info')
+  store.notify(t('toast.projectDeleted'), 'info')
 }
 </script>
 
@@ -843,7 +837,7 @@ async function removeProject(id: string) {
           @update:model-value="selectedId = $event"
         >
           <SelectTrigger size="sm" class="w-64 max-w-[38vw]">
-            <SelectValue placeholder="选择项目" />
+            <SelectValue :placeholder="t('subtitle.selectProject')" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem v-for="p in projects" :key="p.id" :value="p.id">
@@ -854,14 +848,14 @@ async function removeProject(id: string) {
 
         <Button size="xs" :loading="uploading" @click="triggerUpload">
           <Upload v-if="!uploading" class="size-3.5" />
-          <span>{{ uploading ? '上传中' : '上传' }}</span>
+          <span>{{ uploading ? t('common.uploading') : t('common.upload') }}</span>
         </Button>
 
         <Button
           v-if="desktopCapable"
           variant="outline"
           size="icon-xs"
-          title="从本地路径导入"
+          :title="t('common.localImport')"
           @click="importDesktopMedia"
         >
           <FolderOpen class="size-3.5" />
@@ -871,7 +865,7 @@ async function removeProject(id: string) {
           v-if="projects.length > 0"
           variant="ghost"
           size="icon-xs"
-          title="管理项目"
+          :title="t('subtitle.manageProjects')"
           @click="showProjectsDialog = true"
         >
           <FolderKanban class="size-3.5 text-muted-foreground" />
@@ -881,7 +875,7 @@ async function removeProject(id: string) {
       <div v-if="current" class="flex flex-wrap items-center gap-1.5">
         <Button v-if="dirty" size="xs" :loading="saving" @click="saveEdits">
           <Save v-if="!saving" class="size-3.5" />
-          <span>保存</span>
+          <span>{{ t('common.save') }}</span>
         </Button>
 
         <Button
@@ -891,7 +885,7 @@ async function removeProject(id: string) {
           @click="showSendDialog = true"
         >
           <Languages class="size-3.5" />
-          <span>翻译</span>
+          <span>{{ t('nav.translate') }}</span>
         </Button>
 
         <Button
@@ -901,7 +895,7 @@ async function removeProject(id: string) {
           @click="syncFromTranslate"
         >
           <RefreshCw class="size-3.5" />
-          <span>同步</span>
+          <span>{{ t('subtitle.sync') }}</span>
         </Button>
 
         <SubtitleExportBar
@@ -915,7 +909,7 @@ async function removeProject(id: string) {
           v-if="current.media"
           variant="outline"
           size="icon-xs"
-          :title="showInspector ? '收起右侧面板' : '展开右侧面板'"
+          :title="showInspector ? t('subtitle.hideInspector') : t('subtitle.showInspector')"
           @click="showInspector = !showInspector"
         >
           <PanelRightClose v-if="showInspector" class="size-3.5" />
@@ -980,7 +974,7 @@ async function removeProject(id: string) {
                     : 'cursor-grab border border-transparent hover:border-dashed hover:border-white/50'
                 "
                 :style="{ left: `${subPos.x * 100}%`, top: `${subPos.y * 100}%` }"
-                title="拖拽调整字幕位置，双击复位"
+                :title="t('subtitle.dragSubHint')"
                 @click.stop
                 @dblclick.stop="resetSubPos"
                 @pointerdown="onSubPointerDown"
@@ -1067,14 +1061,14 @@ async function removeProject(id: string) {
             <!-- Transport + Volume + Subtitle Overlay + Fullscreen -->
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div class="flex items-center gap-1">
-                <Button variant="ghost" size="icon-xs" title="播放 / 暂停 (Space)" @click="togglePlay">
+                <Button variant="ghost" size="icon-xs" :title="t('subtitle.playPause')" @click="togglePlay">
                   <Pause v-if="isPlaying" class="size-4" />
                   <Play v-else class="size-4" />
                 </Button>
-                <Button variant="ghost" size="icon-xs" title="后退 2 秒 (←)" @click="nudgeTime(-2000)">
+                <Button variant="ghost" size="icon-xs" :title="t('subtitle.seekBack')" @click="nudgeTime(-2000)">
                   <SkipBack class="size-3.5" />
                 </Button>
-                <Button variant="ghost" size="icon-xs" title="前进 2 秒 (→)" @click="nudgeTime(2000)">
+                <Button variant="ghost" size="icon-xs" :title="t('subtitle.seekForward')" @click="nudgeTime(2000)">
                   <SkipForward class="size-3.5" />
                 </Button>
                 <span class="ml-1 font-mono text-[11px] text-muted-foreground">
@@ -1094,10 +1088,10 @@ async function removeProject(id: string) {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="off">关</SelectItem>
-                      <SelectItem value="source">原文</SelectItem>
-                      <SelectItem value="translation">译文</SelectItem>
-                      <SelectItem value="bilingual">双语</SelectItem>
+                      <SelectItem value="off">{{ t('subtitle.overlayOff') }}</SelectItem>
+                      <SelectItem value="source">{{ t('subtitle.overlaySource') }}</SelectItem>
+                      <SelectItem value="translation">{{ t('subtitle.overlayTranslation') }}</SelectItem>
+                      <SelectItem value="bilingual">{{ t('subtitle.overlayBilingual') }}</SelectItem>
                     </SelectContent>
                   </Select>
                   <Button
@@ -1105,7 +1099,7 @@ async function removeProject(id: string) {
                     variant="ghost"
                     size="icon-xs"
                     class="size-6"
-                    title="重置字幕位置"
+                    :title="t('subtitle.resetSubPos')"
                     @click="resetSubPos"
                   >
                     <RotateCcw class="size-3" />
@@ -1146,7 +1140,7 @@ async function removeProject(id: string) {
                   variant="ghost"
                   size="icon-xs"
                   class="size-6"
-                  title="全屏"
+                  :title="t('subtitle.fullscreen')"
                   @click="toggleFullscreen"
                 >
                   <Minimize v-if="isFullscreen" class="size-3.5" />
@@ -1170,15 +1164,15 @@ async function removeProject(id: string) {
               <TabsList class="w-full">
                 <TabsTrigger value="asr" class="flex-1">
                   <Captions class="size-3.5" />
-                  <span>转写</span>
+                  <span>{{ t('subtitle.tabAsr') }}</span>
                 </TabsTrigger>
                 <TabsTrigger value="ocr" class="flex-1">
                   <ScanText class="size-3.5" />
-                  <span>OCR</span>
+                  <span>{{ t('subtitle.tabOcr') }}</span>
                 </TabsTrigger>
                 <TabsTrigger value="speakers" class="flex-1">
                   <Users class="size-3.5" />
-                  <span>说话人 ({{ current.speakers.length }})</span>
+                  <span>{{ t('subtitle.tabSpeakers', { n: current.speakers.length }) }}</span>
                 </TabsTrigger>
               </TabsList>
             </Tabs>
@@ -1192,7 +1186,7 @@ async function removeProject(id: string) {
             >
               <div class="flex items-center gap-1.5 font-medium text-muted-foreground">
                 <FileText class="size-3.5" />
-                <span>内封字幕轨 ({{ embeddedTracks.length }})</span>
+                <span>{{ t('subtitle.embeddedTracks', { n: embeddedTracks.length }) }}</span>
               </div>
               <div
                 v-for="track in embeddedTracks"
@@ -1201,7 +1195,7 @@ async function removeProject(id: string) {
               >
                 <div class="flex items-center gap-1.5">
                   <Badge :variant="track.kind === 'text' ? 'secondary' : 'outline'" class="px-1.5 py-0 text-[10px]">
-                    {{ track.kind === 'text' ? '文本' : '图形' }}
+                    {{ track.kind === 'text' ? t('subtitle.trackText') : t('subtitle.trackBitmap') }}
                   </Badge>
                   <span class="truncate text-[11px]">{{ trackLabel(track) }}</span>
                 </div>
@@ -1214,7 +1208,7 @@ async function removeProject(id: string) {
                       :loading="extractingTrack === track.stream_index"
                       @click="extractTextTrack(track, 'source')"
                     >
-                      提取原文
+                      {{ t('subtitle.extractSource') }}
                     </Button>
                     <Button
                       variant="outline"
@@ -1223,7 +1217,7 @@ async function removeProject(id: string) {
                       :loading="extractingTrack === track.stream_index"
                       @click="extractTextTrack(track, 'translation')"
                     >
-                      提取译文
+                      {{ t('subtitle.extractTranslation') }}
                     </Button>
                   </template>
                   <Button
@@ -1234,7 +1228,7 @@ async function removeProject(id: string) {
                     @click="selectBitmapTrackForOcr(track)"
                   >
                     <ScanText class="size-3" />
-                    <span>选择此轨 OCR</span>
+                    <span>{{ t('subtitle.selectTrackOcr') }}</span>
                   </Button>
                 </div>
               </div>
@@ -1249,20 +1243,20 @@ async function removeProject(id: string) {
                 <TabsList class="w-full">
                   <TabsTrigger value="local" class="flex-1">
                     <Cpu class="size-3.5" />
-                    <span>本地</span>
+                    <span>{{ t('subtitle.local') }}</span>
                   </TabsTrigger>
                   <TabsTrigger value="cloud" class="flex-1">
                     <Cloud class="size-3.5" />
-                    <span>远程</span>
+                    <span>{{ t('subtitle.remote') }}</span>
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
 
               <div class="space-y-1.5">
-                <Label>{{ params.backend === 'local' ? '本地模型' : '远程 ASR' }}</Label>
+                <Label>{{ params.backend === 'local' ? t('subtitle.localModel') : t('subtitle.remoteAsr') }}</Label>
                 <Select v-if="params.backend === 'cloud'" v-model="params.asr_provider">
                   <SelectTrigger size="sm">
-                    <SelectValue placeholder="选择远程 ASR" />
+                    <SelectValue :placeholder="t('subtitle.selectRemoteAsr')" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem v-for="name in asrProviderNames" :key="name" :value="name">
@@ -1272,7 +1266,7 @@ async function removeProject(id: string) {
                 </Select>
                 <Select v-else v-model="params.local_model">
                   <SelectTrigger size="sm">
-                    <SelectValue placeholder="选择本地模型" />
+                    <SelectValue :placeholder="t('subtitle.selectLocalModel')" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem v-for="m in localAsrModels" :key="m.id" :value="m.id">
@@ -1283,7 +1277,7 @@ async function removeProject(id: string) {
               </div>
 
               <div class="space-y-1.5">
-                <Label>语言</Label>
+                <Label>{{ t('common.language') }}</Label>
                 <Select v-model="params.language">
                   <SelectTrigger size="sm">
                     <SelectValue />
@@ -1302,21 +1296,21 @@ async function removeProject(id: string) {
               >
                 <label class="flex cursor-pointer items-center gap-2">
                   <Switch v-model="params.enable_diarize" />
-                  <span>说话人</span>
+                  <span>{{ t('subtitle.speakerLabel') }}</span>
                 </label>
                 <label class="flex cursor-pointer items-center gap-2">
                   <Switch v-model="params.enable_vad" />
-                  <span>VAD</span>
+                  <span>{{ t('subtitle.vadLabel') }}</span>
                 </label>
               </div>
 
               <Button v-if="!isRunning" size="sm" class="w-full" @click="startTranscribe">
                 <Play class="size-3.5" />
-                <span>开始转写</span>
+                <span>{{ t('subtitle.startTranscribe') }}</span>
               </Button>
               <Button v-else variant="destructive" size="sm" class="w-full" @click="cancelJob">
                 <Square class="size-3.5" />
-                <span>停止</span>
+                <span>{{ t('common.stop') }}</span>
               </Button>
             </div>
 
@@ -1324,7 +1318,7 @@ async function removeProject(id: string) {
             <div v-else-if="inspectorTab === 'ocr'" class="space-y-3">
               <div class="grid grid-cols-2 gap-2">
                 <div class="space-y-1">
-                  <Label>来源</Label>
+                  <Label>{{ t('subtitle.ocrSource') }}</Label>
                   <Select
                     :model-value="ocrParams.mode"
                     @update:model-value="ocrParams.mode = $event as OcrMode"
@@ -1333,16 +1327,16 @@ async function removeProject(id: string) {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="hardsub">画面硬字幕</SelectItem>
+                      <SelectItem value="hardsub">{{ t('subtitle.ocrHardsub') }}</SelectItem>
                       <SelectItem value="bitmap_track" :disabled="bitmapTracks.length === 0">
-                        图形轨 ({{ bitmapTracks.length }})
+                        {{ t('subtitle.ocrBitmapTrack', { n: bitmapTracks.length }) }}
                       </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div class="space-y-1">
-                  <Label>写入</Label>
+                  <Label>{{ t('subtitle.ocrWriteTo') }}</Label>
                   <Select
                     :model-value="ocrParams.target"
                     @update:model-value="ocrParams.target = $event as SubtitleWriteTarget"
@@ -1351,15 +1345,15 @@ async function removeProject(id: string) {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="source">原文</SelectItem>
-                      <SelectItem value="translation">译文</SelectItem>
+                      <SelectItem value="source">{{ t('common.source') }}</SelectItem>
+                      <SelectItem value="translation">{{ t('common.target') }}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               </div>
 
               <div v-if="ocrParams.mode === 'bitmap_track' && bitmapTracks.length > 0" class="space-y-1">
-                <Label>图形字幕轨</Label>
+                <Label>{{ t('subtitle.ocrBitmapSelect') }}</Label>
                 <Select
                   :model-value="String(ocrParams.stream_index ?? bitmapTracks[0].stream_index)"
                   @update:model-value="ocrParams.stream_index = Number($event)"
@@ -1386,30 +1380,30 @@ async function removeProject(id: string) {
                 <TabsList class="w-full">
                   <TabsTrigger value="local" class="flex-1">
                     <Cpu class="size-3.5" />
-                    <span>本地 OCR</span>
+                    <span>{{ t('subtitle.localOcr') }}</span>
                   </TabsTrigger>
                   <TabsTrigger value="remote" class="flex-1">
                     <Cloud class="size-3.5" />
-                    <span>远程视觉</span>
+                    <span>{{ t('subtitle.remoteVision') }}</span>
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
 
               <div class="space-y-1">
-                <Label>{{ ocrParams.backend === 'local' ? '语言模型' : '视觉 LLM' }}</Label>
+                <Label>{{ ocrParams.backend === 'local' ? t('subtitle.ocrLangModel') : t('subtitle.ocrVisionLlm') }}</Label>
                 <Select v-if="ocrParams.backend === 'local'" v-model="ocrParams.local_model">
                   <SelectTrigger size="sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem v-for="m in localOcrModels" :key="m.id" :value="m.id">
-                      {{ ocrModelLabels[m.id] ?? m.id }}{{ m.downloaded ? ' ✓' : '' }}
+                      {{ ocrModelLabel(m.id) }}{{ m.downloaded ? ' ✓' : '' }}
                     </SelectItem>
                   </SelectContent>
                 </Select>
                 <Select v-else v-model="ocrParams.llm_provider">
                   <SelectTrigger size="sm">
-                    <SelectValue placeholder="选择视觉模型" />
+                    <SelectValue :placeholder="t('subtitle.selectVisionModel')" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem v-for="name in ocrLlmProviderNames" :key="name" :value="name">
@@ -1427,7 +1421,7 @@ async function removeProject(id: string) {
                 <div class="flex items-center justify-between">
                   <span class="flex items-center gap-1 font-medium text-muted-foreground">
                     <Crop class="size-3.5" />
-                    <span>识别区域</span>
+                    <span>{{ t('subtitle.roiArea') }}</span>
                   </span>
                   <Select
                     :model-value="String(ocrParams.fps)"
@@ -1450,27 +1444,27 @@ async function removeProject(id: string) {
                     class="h-6 flex-1 text-[11px]"
                     @click="roiEditMode = !roiEditMode"
                   >
-                    {{ roiEditMode ? '完成框选' : '框选区域' }}
+                    {{ roiEditMode ? t('subtitle.roiDone') : t('subtitle.roiSelect') }}
                   </Button>
                   <Button variant="outline" size="xs" class="h-6 px-2 text-[11px]" @click="applyRoiPreset('bottom')">
-                    底部
+                    {{ t('subtitle.roiBottom') }}
                   </Button>
                   <Button variant="outline" size="xs" class="h-6 px-2 text-[11px]" @click="applyRoiPreset('top')">
-                    顶部
+                    {{ t('subtitle.roiTop') }}
                   </Button>
                   <Button variant="outline" size="xs" class="h-6 px-2 text-[11px]" @click="applyRoiPreset('full')">
-                    全屏
+                    {{ t('subtitle.roiFull') }}
                   </Button>
                 </div>
               </div>
 
               <Button v-if="!isRunning" size="sm" class="w-full" @click="startOcr">
                 <ScanText class="size-3.5" />
-                <span>开始 OCR</span>
+                <span>{{ t('subtitle.startOcr') }}</span>
               </Button>
               <Button v-else variant="destructive" size="sm" class="w-full" @click="cancelJob">
                 <Square class="size-3.5" />
-                <span>停止</span>
+                <span>{{ t('common.stop') }}</span>
               </Button>
             </div>
 
@@ -1480,7 +1474,7 @@ async function removeProject(id: string) {
                 v-if="current.speakers.length === 0"
                 class="rounded-md border border-dashed border-border p-6 text-center text-muted-foreground"
               >
-                暂无说话人
+                {{ t('subtitle.noSpeakers') }}
               </div>
               <div
                 v-for="sp in current.speakers"
@@ -1502,7 +1496,7 @@ async function removeProject(id: string) {
             <!-- Live Job Progress / Error -->
             <div v-if="isRunning" class="space-y-1.5 rounded-md border border-border bg-muted/40 p-2.5">
               <div class="flex items-center justify-between text-[11px] text-muted-foreground">
-                <span class="truncate">{{ current.stage_label || '处理中...' }}</span>
+                <span class="truncate">{{ current.stage_label || t('subtitle.processing') }}</span>
                 <span class="font-mono">{{ current.progress }}%</span>
               </div>
               <Progress :model-value="current.progress" />
@@ -1522,7 +1516,7 @@ async function removeProject(id: string) {
       <div
         v-if="current.media"
         class="group flex h-2.5 shrink-0 cursor-row-resize items-center justify-center border-y border-border bg-muted/40 select-none hover:bg-muted"
-        title="拖拽调整视频高度"
+        :title="t('subtitle.dragHeightHint')"
         @pointerdown="onSplitPointerDown"
         @pointermove="onSplitPointerMove"
         @pointerup="stopSplitResize"
@@ -1536,12 +1530,12 @@ async function removeProject(id: string) {
         <!-- Table Toolbar -->
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-1.5 text-xs">
           <div class="flex items-center gap-3">
-            <span class="font-medium">字幕 ({{ filteredSegments.length }})</span>
+            <span class="font-medium">{{ t('subtitle.cuesCount', { n: filteredSegments.length }) }}</span>
             <div class="relative flex items-center">
               <Search class="pointer-events-none absolute left-2 size-3 text-muted-foreground" />
               <Input
                 v-model="cueSearch"
-                placeholder="搜索字幕..."
+                :placeholder="t('subtitle.searchCues')"
                 class="h-7 w-48 pl-7 text-xs"
               />
             </div>
@@ -1550,15 +1544,15 @@ async function removeProject(id: string) {
           <div class="flex items-center gap-3">
             <label class="flex cursor-pointer items-center gap-1.5 text-muted-foreground">
               <Switch v-model="showTranslationCol" />
-              <span>译文列</span>
+              <span>{{ t('subtitle.translationCol') }}</span>
             </label>
             <label class="flex cursor-pointer items-center gap-1.5 text-muted-foreground">
               <Switch v-model="followPlayback" />
-              <span>跟随播放</span>
+              <span>{{ t('subtitle.followPlayback') }}</span>
             </label>
             <Button variant="outline" size="xs" @click="addCue">
               <Plus class="size-3.5" />
-              <span>新增</span>
+              <span>{{ t('subtitle.addCue') }}</span>
             </Button>
           </div>
         </div>
@@ -1566,10 +1560,10 @@ async function removeProject(id: string) {
         <!-- Column Header -->
         <div class="flex items-center gap-2 border-b border-border bg-muted/30 px-4 py-1.5 text-[11px] font-medium text-muted-foreground">
           <span class="w-12 shrink-0">#</span>
-          <span class="w-48 shrink-0">时间轴</span>
-          <span v-if="current.speakers.length > 0" class="w-28 shrink-0">说话人</span>
-          <span class="min-w-0 flex-1">原文</span>
-          <span v-if="showTranslationCol" class="min-w-0 flex-1">译文</span>
+          <span class="w-48 shrink-0">{{ t('subtitle.colTime') }}</span>
+          <span v-if="current.speakers.length > 0" class="w-28 shrink-0">{{ t('subtitle.colSpeaker') }}</span>
+          <span class="min-w-0 flex-1">{{ t('common.source') }}</span>
+          <span v-if="showTranslationCol" class="min-w-0 flex-1">{{ t('common.target') }}</span>
           <span class="w-7 shrink-0" />
         </div>
 
@@ -1579,7 +1573,7 @@ async function removeProject(id: string) {
             v-if="filteredSegments.length === 0"
             class="p-10 text-center text-xs text-muted-foreground"
           >
-            暂无字幕
+            {{ t('subtitle.emptyCues') }}
           </div>
 
           <div
@@ -1638,7 +1632,7 @@ async function removeProject(id: string) {
                   <SelectValue placeholder="—" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__none__">无</SelectItem>
+                  <SelectItem value="__none__">{{ t('common.none') }}</SelectItem>
                   <SelectItem v-for="sp in current.speakers" :key="sp.id" :value="sp.id">
                     {{ sp.name }}
                   </SelectItem>
@@ -1650,7 +1644,7 @@ async function removeProject(id: string) {
             <div class="min-w-0 flex-1">
               <Input
                 :model-value="seg.text"
-                placeholder="原文"
+                :placeholder="t('common.source')"
                 class="h-7 border-transparent bg-transparent px-2 text-xs shadow-none hover:border-border focus-visible:border-ring focus-visible:bg-background"
                 @update:model-value="seg.text = $event; dirty = true"
               />
@@ -1660,7 +1654,7 @@ async function removeProject(id: string) {
             <div v-if="showTranslationCol" class="min-w-0 flex-1">
               <Input
                 :model-value="seg.translation ?? ''"
-                placeholder="译文"
+                :placeholder="t('common.target')"
                 class="h-7 border-transparent bg-transparent px-2 text-xs shadow-none hover:border-border focus-visible:border-ring focus-visible:bg-background"
                 @update:model-value="seg.translation = $event || null; dirty = true"
               />
@@ -1688,17 +1682,17 @@ async function removeProject(id: string) {
       <div class="flex items-center gap-2">
         <Button size="sm" :loading="uploading" @click="triggerUpload">
           <Upload v-if="!uploading" class="size-4" />
-          <span>上传音视频或字幕</span>
+          <span>{{ t('subtitle.emptyCta') }}</span>
         </Button>
         <Button v-if="desktopCapable" variant="outline" size="sm" @click="importDesktopMedia">
           <FolderOpen class="size-4" />
-          <span>本地导入</span>
+          <span>{{ t('common.localImport') }}</span>
         </Button>
       </div>
     </div>
 
     <!-- Projects Manager Dialog -->
-    <Dialog v-model:open="showProjectsDialog" title="字幕项目">
+    <Dialog v-model:open="showProjectsDialog" :title="t('subtitle.projectsTitle')">
       <div class="max-h-80 space-y-2 overflow-y-auto">
         <Card
           v-for="p in projects"
@@ -1710,7 +1704,13 @@ async function removeProject(id: string) {
           <div class="min-w-0">
             <div class="truncate text-sm font-medium">{{ p.name }}</div>
             <div class="mt-0.5 text-[11px] text-muted-foreground">
-              {{ p.segment_count }} 条 · {{ p.translated_count }} 译文 · {{ p.status }}
+              {{
+                t('subtitle.itemSummary', {
+                  count: p.segment_count,
+                  translated: p.translated_count,
+                  status: t(`status.${p.status}`),
+                })
+              }}
             </div>
           </div>
           <Button variant="ghost" size="icon-xs" @click.stop="removeProject(p.id)">
@@ -1721,13 +1721,13 @@ async function removeProject(id: string) {
     </Dialog>
 
     <!-- Send to Translate Dialog -->
-    <Dialog v-model:open="showSendDialog" title="发送到翻译">
+    <Dialog v-model:open="showSendDialog" :title="t('subtitle.sendToTranslateTitle')">
       <div class="space-y-4">
         <div class="space-y-1.5">
-          <Label>目标语言</Label>
+          <Label>{{ t('translate.targetLang') }}</Label>
           <Select v-model="sendTargetLang">
             <SelectTrigger>
-              <SelectValue placeholder="选择目标语言" />
+              <SelectValue :placeholder="t('translate.targetLang')" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem v-for="l in store.languages" :key="l.code" :value="l.code">
@@ -1741,7 +1741,7 @@ async function removeProject(id: string) {
           <Label>LLM</Label>
           <Select v-model="sendProvider">
             <SelectTrigger>
-              <SelectValue placeholder="选择 LLM" />
+              <SelectValue :placeholder="t('translate.selectLlm')" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem v-for="name in llmProviderNames" :key="name" :value="name">
@@ -1753,8 +1753,8 @@ async function removeProject(id: string) {
       </div>
 
       <div class="flex justify-end gap-2 pt-2">
-        <Button variant="outline" size="sm" @click="showSendDialog = false">取消</Button>
-        <Button size="sm" @click="sendToTranslate">确认</Button>
+        <Button variant="outline" size="sm" @click="showSendDialog = false">{{ t('common.cancel') }}</Button>
+        <Button size="sm" @click="sendToTranslate">{{ t('common.confirm') }}</Button>
       </div>
     </Dialog>
   </div>

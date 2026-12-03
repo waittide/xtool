@@ -25,6 +25,7 @@ import {
   Zap,
 } from 'lucide-vue-next'
 import { computed, onMounted, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   Badge,
   Button,
@@ -55,6 +56,7 @@ import type {
 } from '@/types/api'
 
 const store = useSystemStore()
+const { t } = useI18n()
 const activeTab = ref<'llm' | 'asr' | 'ocr' | 'diarize'>('llm')
 
 // =========================================================================
@@ -69,16 +71,16 @@ interface LlmPreset {
   hint: string
 }
 
-const llmPresets: LlmPreset[] = [
+const llmPresets = computed<LlmPreset[]>(() => [
   { id: 'openai', label: 'OpenAI', api_style: 'completion', base_url: 'https://api.openai.com/v1', hint: 'Chat Completions / Responses' },
   { id: 'anthropic', label: 'Anthropic Claude', api_style: 'message', base_url: 'https://api.anthropic.com/v1', hint: 'Messages API' },
-  { id: 'deepseek', label: 'DeepSeek', api_style: 'completion', base_url: 'https://api.deepseek.com/v1', hint: 'OpenAI 兼容' },
-  { id: 'gemini', label: 'Google Gemini', api_style: 'completion', base_url: 'https://generativelanguage.googleapis.com/v1beta/openai', hint: 'OpenAI 兼容' },
-  { id: 'openrouter', label: 'OpenRouter', api_style: 'completion', base_url: 'https://openrouter.ai/api/v1', hint: '多模型聚合' },
-  { id: 'siliconflow', label: 'SiliconFlow', api_style: 'completion', base_url: 'https://api.siliconflow.cn/v1', hint: 'OpenAI 兼容' },
-  { id: 'ollama', label: 'Ollama (本地)', api_style: 'completion', base_url: 'http://127.0.0.1:11434/v1', hint: '本地服务' },
-  { id: 'custom', label: '自定义提供商', api_style: 'completion', base_url: '', hint: '任意兼容接口' },
-]
+  { id: 'deepseek', label: 'DeepSeek', api_style: 'completion', base_url: 'https://api.deepseek.com/v1', hint: t('models.presetHintOpenaiCompat') },
+  { id: 'gemini', label: 'Google Gemini', api_style: 'completion', base_url: 'https://generativelanguage.googleapis.com/v1beta/openai', hint: t('models.presetHintOpenaiCompat') },
+  { id: 'openrouter', label: 'OpenRouter', api_style: 'completion', base_url: 'https://openrouter.ai/api/v1', hint: t('models.presetHintMulti') },
+  { id: 'siliconflow', label: 'SiliconFlow', api_style: 'completion', base_url: 'https://api.siliconflow.cn/v1', hint: t('models.presetHintOpenaiCompat') },
+  { id: 'ollama', label: `Ollama (${t('subtitle.local')})`, api_style: 'completion', base_url: 'http://127.0.0.1:11434/v1', hint: t('models.presetHintLocal') },
+  { id: 'custom', label: t('models.customProvider'), api_style: 'completion', base_url: '', hint: t('models.presetHintCustom') },
+])
 
 const apiStyles: Array<{ value: ApiStyle; label: string }> = [
   { value: 'completion', label: 'OpenAI Chat Completions' },
@@ -182,7 +184,7 @@ async function toggleCapability(instanceId: string, cap: keyof LlmCapabilities) 
       await store.savePreferences({ default_remote_ocr_provider: instanceId })
     }
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '更新能力失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.updateCapsFailed'), 'error')
   }
 }
 
@@ -222,9 +224,9 @@ async function saveModelCapabilities() {
       await store.savePreferences({ default_remote_ocr_provider: id })
     }
     showModelCapDialog.value = false
-    store.notify(`已更新 ${cfg.model} 能力配置`, 'success')
+    store.notify(t('toast.updatedCaps', { model: cfg.model }), 'success')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '保存失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.saveFailed'), 'error')
   }
 }
 
@@ -316,11 +318,11 @@ function startNewFromPreset(preset: LlmPreset) {
 async function saveSource(andFetchModels = false) {
   const id = sourceIdInput.value.trim()
   if (!id) {
-    store.notify('请输入提供商 ID', 'error')
+    store.notify(t('toast.enterProviderId'), 'error')
     return false
   }
   if (!sourceForm.value.base_url.trim()) {
-    store.notify('请输入 Base URL', 'error')
+    store.notify(t('toast.enterBaseUrl'), 'error')
     return false
   }
   savingSource.value = true
@@ -329,13 +331,13 @@ async function saveSource(andFetchModels = false) {
     await store.refreshProviders()
     isNewSource.value = false
     selectedSourceId.value = id
-    store.notify(`已保存提供商 ${id}`, 'success')
+    store.notify(t('toast.savedProvider', { id }), 'success')
     if (andFetchModels) {
       await fetchAvailableModels()
     }
     return true
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '保存失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.saveFailed'), 'error')
     return false
   } finally {
     savingSource.value = false
@@ -344,7 +346,7 @@ async function saveSource(andFetchModels = false) {
 
 async function fetchAvailableModels() {
   if (!sourceForm.value.base_url.trim()) {
-    store.notify('请先填写 Base URL', 'error')
+    store.notify(t('toast.fillBaseUrlFirst'), 'error')
     return
   }
   fetchingModels.value = true
@@ -355,9 +357,9 @@ async function fetchAvailableModels() {
       api_key: sourceForm.value.api_key,
     })
     availableModels.value = res.models
-    store.notify(`获取到 ${res.models.length} 个可用模型`, 'success')
+    store.notify(t('toast.fetchedModels', { n: res.models.length }), 'success')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '获取模型失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.fetchModelsFailed'), 'error')
   } finally {
     fetchingModels.value = false
   }
@@ -373,14 +375,14 @@ async function deleteCurrentSource() {
   try {
     await api.deleteLlmSource(id)
     await store.refreshProviders()
-    store.notify(`已删除提供商 ${id}`, 'info')
+    store.notify(t('toast.deletedProvider', { id }), 'info')
     if (llmSourceIds.value.length > 0) selectLlmSource(llmSourceIds.value[0])
     else {
       selectedSourceId.value = null
       isNewSource.value = false
     }
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '删除失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.deleteFailed'), 'error')
   }
 }
 
@@ -415,9 +417,9 @@ async function addModelToSource(modelName: string) {
       await store.savePreferences({ default_remote_ocr_provider: instanceId })
     }
     manualModelId.value = ''
-    store.notify(`已添加模型 ${cleanModel}`, 'success')
+    store.notify(t('toast.addedModel', { model: cleanModel }), 'success')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '添加模型失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.addModelFailed'), 'error')
   }
 }
 
@@ -429,9 +431,9 @@ async function removeModelInstance(instanceId: string) {
       const firstRemaining = Object.keys(store.llmProviders)[0] ?? ''
       await store.savePreferences({ default_llm_provider: firstRemaining })
     }
-    store.notify(`已移除 ${instanceId}`, 'info')
+    store.notify(t('toast.removedItem', { id: instanceId }), 'info')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '移除失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.removeFailed'), 'error')
   }
 }
 
@@ -450,11 +452,11 @@ async function testInstance(instanceId: string) {
       [instanceId]: { ok: res.ok, detail: res.detail },
     }
     store.notify(
-      res.ok ? `${instanceId}: ${res.detail}` : `测试失败: ${res.detail}`,
+      res.ok ? `${instanceId}: ${res.detail}` : t('toast.testFailedDetail', { detail: res.detail }),
       res.ok ? 'success' : 'error',
     )
   } catch (err) {
-    const msg = err instanceof Error ? err.message : '测试失败'
+    const msg = err instanceof Error ? err.message : t('toast.testFailed')
     testResults.value = { ...testResults.value, [instanceId]: { ok: false, detail: msg } }
     store.notify(msg, 'error')
   } finally {
@@ -466,12 +468,12 @@ async function testInstance(instanceId: string) {
 // Tab 2: ASR (Remote Grid Cards + Local Offline ASR Grid)
 // =========================================================================
 
-const asrPresets = [
+const asrPresets = computed(() => [
   { id: 'openai-whisper', label: 'OpenAI Whisper', base_url: 'https://api.openai.com/v1', model: 'whisper-1' },
   { id: 'groq-whisper', label: 'Groq Whisper', base_url: 'https://api.groq.com/openai/v1', model: 'whisper-large-v3-turbo' },
   { id: 'siliconflow-asr', label: 'SiliconFlow', base_url: 'https://api.siliconflow.cn/v1', model: 'FunAudioLLM/SenseVoiceSmall' },
-  { id: 'custom-asr', label: '自定义', base_url: '', model: 'whisper-1' },
-]
+  { id: 'custom-asr', label: t('models.custom'), base_url: '', model: 'whisper-1' },
+])
 
 const asrNames = computed(() => Object.keys(store.asrProviders))
 const showAsrDialog = ref(false)
@@ -504,7 +506,7 @@ function openNewAsrDialog() {
   showAsrDialog.value = true
 }
 
-function applyAsrPreset(p: (typeof asrPresets)[number]) {
+function applyAsrPreset(p: { id: string; label: string; base_url: string; model: string }) {
   if (!editingAsrExisting.value) asrName.value = p.id
   asrForm.value.base_url = p.base_url
   asrForm.value.model = p.model
@@ -523,7 +525,7 @@ function openEditAsrDialog(name: string) {
 async function saveAsr() {
   const id = asrName.value.trim()
   if (!id) {
-    store.notify('请输入名称', 'error')
+    store.notify(t('toast.enterName'), 'error')
     return
   }
   try {
@@ -533,16 +535,16 @@ async function saveAsr() {
       await store.savePreferences({ default_asr_provider: id })
     }
     showAsrDialog.value = false
-    store.notify(`已保存 ${id}`, 'success')
+    store.notify(t('toast.savedItem', { id }), 'success')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '保存失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.saveFailed'), 'error')
   }
 }
 
 async function removeAsr(name: string) {
   await api.deleteAsrProvider(name)
   await store.refreshProviders()
-  store.notify(`已删除 ${name}`, 'info')
+  store.notify(t('toast.deletedItem', { id: name }), 'info')
 }
 
 async function testAsr(name: string) {
@@ -550,7 +552,7 @@ async function testAsr(name: string) {
     const res = await api.testAsrProvider(name)
     store.notify(res.detail, res.ok ? 'success' : 'error')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '测试失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.testFailed'), 'error')
   }
 }
 
@@ -585,7 +587,7 @@ const diarizeModels = computed(() => store.models.filter((m) => m.category === '
 function formatLanguages(langSupport: unknown): string {
   if (!langSupport || typeof langSupport !== 'object') return ''
   const obj = langSupport as { kind?: string; languages?: string[] }
-  if (obj.kind === 'multilingual') return '多语言'
+  if (obj.kind === 'multilingual') return t('models.multilingual')
   if (Array.isArray(obj.languages) && obj.languages.length > 0) {
     return obj.languages.slice(0, 6).join(', ') + (obj.languages.length > 6 ? '…' : '')
   }
@@ -595,21 +597,21 @@ function formatLanguages(langSupport: unknown): string {
 async function downloadModel(id: string) {
   try {
     await api.downloadModel(id)
-    store.notify(`开始下载 ${id}`, 'info')
+    store.notify(t('toast.modelDownloadStarted', { id }), 'info')
   } catch (err) {
-    store.notify(err instanceof Error ? err.message : '下载失败', 'error')
+    store.notify(err instanceof Error ? err.message : t('toast.modelDownloadStartFailed'), 'error')
   }
 }
 
 async function cancelDownload(id: string) {
   await api.cancelModelDownload(id)
-  store.notify(`已取消 ${id}`, 'info')
+  store.notify(t('toast.modelDownloadCancelled', { id }), 'info')
 }
 
 async function deleteModel(id: string) {
   await api.deleteModel(id)
   await store.refreshModels()
-  store.notify(`已删除 ${id}`, 'info')
+  store.notify(t('toast.deletedItem', { id }), 'info')
 }
 
 function formatBytes(bytes: number): string {
@@ -639,7 +641,7 @@ watch(llmSourceIds, (ids) => {
   <div class="flex flex-1 flex-col overflow-hidden">
     <!-- Top Capability Tabs (AstrBot Style) -->
     <header class="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-5 py-3">
-      <h1 class="text-base font-semibold tracking-tight">模型</h1>
+      <h1 class="text-base font-semibold tracking-tight">{{ t('nav.models') }}</h1>
       <Tabs
         :model-value="activeTab"
         @update:model-value="activeTab = $event as 'llm' | 'asr' | 'ocr' | 'diarize'"
@@ -647,19 +649,19 @@ watch(llmSourceIds, (ids) => {
         <TabsList>
           <TabsTrigger value="llm">
             <Server class="size-3.5" />
-            <span>对话 / 翻译 ({{ Object.keys(store.llmProviders).length }})</span>
+            <span>{{ t('models.tabLlm', { n: Object.keys(store.llmProviders).length }) }}</span>
           </TabsTrigger>
           <TabsTrigger value="asr">
             <AudioLines class="size-3.5" />
-            <span>语音识别 ({{ asrNames.length + store.models.filter((m) => m.category === 'asr' && m.downloaded).length }})</span>
+            <span>{{ t('models.tabAsr', { n: asrNames.length + store.models.filter((m) => m.category === 'asr' && m.downloaded).length }) }}</span>
           </TabsTrigger>
           <TabsTrigger value="ocr">
             <ScanText class="size-3.5" />
-            <span>字幕 OCR ({{ visionModels.length + store.models.filter((m) => m.category === 'ocr' && m.downloaded).length }})</span>
+            <span>{{ t('models.tabOcr', { n: visionModels.length + store.models.filter((m) => m.category === 'ocr' && m.downloaded).length }) }}</span>
           </TabsTrigger>
           <TabsTrigger value="diarize">
             <Users class="size-3.5" />
-            <span>说话人 ({{ diarizeModels.filter((m) => m.downloaded).length }}/{{ diarizeModels.length }})</span>
+            <span>{{ t('models.tabDiarize', { done: diarizeModels.filter((m) => m.downloaded).length, total: diarizeModels.length }) }}</span>
           </TabsTrigger>
         </TabsList>
       </Tabs>
@@ -671,10 +673,10 @@ watch(llmSourceIds, (ids) => {
     <div v-if="activeTab === 'llm'" class="flex min-h-0 flex-1 overflow-hidden">
       <aside class="flex w-64 shrink-0 flex-col border-r border-border bg-card">
         <div class="flex items-center justify-between border-b border-border px-3.5 py-2.5">
-          <span class="text-xs font-semibold text-muted-foreground">提供商</span>
+          <span class="text-xs font-semibold text-muted-foreground">{{ t('models.providers') }}</span>
           <Button size="xs" @click="showPresetDialog = true">
             <Plus class="size-3.5" />
-            <span>新增</span>
+            <span>{{ t('common.new') }}</span>
           </Button>
         </div>
 
@@ -683,7 +685,7 @@ watch(llmSourceIds, (ids) => {
             v-if="llmSourceIds.length === 0 && !isNewSource"
             class="p-6 text-center text-xs text-muted-foreground"
           >
-            点击「新增」添加提供商
+            {{ t('models.emptyProviders') }}
           </div>
 
           <Card
@@ -704,14 +706,14 @@ watch(llmSourceIds, (ids) => {
               </Badge>
             </div>
             <p class="mt-1 truncate text-[11px] text-muted-foreground">
-              {{ mergedLlmSources[sid]?.base_url || '未配置 URL' }}
+              {{ mergedLlmSources[sid]?.base_url || t('common.unset') }}
             </p>
           </Card>
 
           <Card v-if="isNewSource" class="border-foreground/40 bg-accent/60 p-3">
             <div class="flex items-center justify-between gap-2">
-              <span class="truncate text-sm font-medium">{{ sourceIdInput || '新建提供商' }}</span>
-              <Badge variant="outline" class="px-1.5 py-0 text-[10px]">新建</Badge>
+              <span class="truncate text-sm font-medium">{{ sourceIdInput || t('models.newProvider') }}</span>
+              <Badge variant="outline" class="px-1.5 py-0 text-[10px]">{{ t('common.new') }}</Badge>
             </div>
           </Card>
         </div>
@@ -726,7 +728,7 @@ watch(llmSourceIds, (ids) => {
             <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <h2 class="text-sm font-semibold">
-                  {{ isNewSource ? '新增提供商' : selectedSourceId }}
+                  {{ isNewSource ? t('models.addProvider') : selectedSourceId }}
                 </h2>
                 <Badge variant="secondary" class="text-[10px] uppercase">
                   {{ sourceForm.api_style }}
@@ -734,7 +736,7 @@ watch(llmSourceIds, (ids) => {
               </div>
               <div class="flex items-center gap-2">
                 <Button variant="outline" size="xs" :loading="savingSource" @click="saveSource(false)">
-                  保存
+                  {{ t('common.save') }}
                 </Button>
                 <Button
                   size="xs"
@@ -742,12 +744,12 @@ watch(llmSourceIds, (ids) => {
                   @click="saveSource(true)"
                 >
                   <RefreshCw v-if="!fetchingModels" class="size-3.5" />
-                  <span>保存并获取模型</span>
+                  <span>{{ t('models.saveAndFetch') }}</span>
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  title="删除提供商"
+                  :title="t('models.deleteProvider')"
                   @click="deleteCurrentSource"
                 >
                   <Trash2 class="size-3.5 text-destructive" />
@@ -757,12 +759,12 @@ watch(llmSourceIds, (ids) => {
 
             <div class="grid gap-3.5 sm:grid-cols-2">
               <div class="space-y-1.5">
-                <Label>提供商 ID</Label>
+                <Label>{{ t('models.providerId') }}</Label>
                 <Input v-model="sourceIdInput" :disabled="!isNewSource" placeholder="openai / claude" />
               </div>
 
               <div class="space-y-1.5">
-                <Label>接口协议</Label>
+                <Label>{{ t('models.apiStyle') }}</Label>
                 <Select
                   :model-value="sourceForm.api_style"
                   @update:model-value="sourceForm.api_style = $event as ApiStyle"
@@ -779,12 +781,12 @@ watch(llmSourceIds, (ids) => {
               </div>
 
               <div class="space-y-1.5 sm:col-span-2">
-                <Label>API Base URL</Label>
+                <Label>{{ t('models.baseUrl') }}</Label>
                 <Input v-model="sourceForm.base_url" placeholder="https://api.openai.com/v1" />
               </div>
 
               <div class="space-y-1.5">
-                <Label>API Key</Label>
+                <Label>{{ t('models.apiKey') }}</Label>
                 <div class="relative flex items-center">
                   <Input
                     v-model="sourceForm.api_key"
@@ -805,7 +807,7 @@ watch(llmSourceIds, (ids) => {
               </div>
 
               <div class="space-y-1.5">
-                <Label>Temperature（可选）</Label>
+                <Label>{{ t('models.temperatureOpt') }}</Label>
                 <Input v-model="sourceTempStr" type="number" step="0.1" placeholder="0.3" />
               </div>
             </div>
@@ -815,7 +817,7 @@ watch(llmSourceIds, (ids) => {
             <div class="p-5">
               <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
-                  <h3 class="text-sm font-semibold">已添加模型</h3>
+                  <h3 class="text-sm font-semibold">{{ t('models.configuredModels') }}</h3>
                   <Badge variant="secondary" class="text-[10px]">
                     {{ configuredModelsForSource.length }}
                   </Badge>
@@ -824,7 +826,7 @@ watch(llmSourceIds, (ids) => {
                 <div class="flex items-center gap-1.5">
                   <Input
                     v-model="manualModelId"
-                    placeholder="手动输入模型 ID..."
+                    :placeholder="t('models.manualModelPlaceholder')"
                     class="h-8 w-52 text-xs"
                     @keydown.enter.prevent="addModelToSource(manualModelId)"
                   />
@@ -835,7 +837,7 @@ watch(llmSourceIds, (ids) => {
                     @click="addModelToSource(manualModelId)"
                   >
                     <Plus class="size-3.5" />
-                    <span>添加</span>
+                    <span>{{ t('common.add') }}</span>
                   </Button>
                 </div>
               </div>
@@ -844,7 +846,7 @@ watch(llmSourceIds, (ids) => {
                 v-if="configuredModelsForSource.length === 0"
                 class="rounded-md border border-dashed border-border p-5 text-center text-xs text-muted-foreground"
               >
-                暂无模型，点击「保存并获取模型」从下方添加
+                {{ t('models.emptyConfiguredModels') }}
               </div>
 
               <div v-else class="divide-y divide-border rounded-md border border-border">
@@ -860,7 +862,7 @@ watch(llmSourceIds, (ids) => {
                       variant="default"
                       class="px-1.5 py-0 text-[10px]"
                     >
-                      默认
+                      {{ t('common.default') }}
                     </Badge>
 
                     <!-- Interactive Capability Toggles -->
@@ -869,44 +871,44 @@ watch(llmSourceIds, (ids) => {
                       size="xs"
                       class="h-5 gap-1 px-1.5 text-[10px]"
                       :class="getCaps(item.config).text ? 'text-foreground' : 'text-muted-foreground/50'"
-                      title="文本对话 / 翻译"
+                      :title="t('models.capTextDesc')"
                       @click="toggleCapability(item.id, 'text')"
                     >
                       <MessageSquare class="size-2.5" />
-                      <span>文本</span>
+                      <span>{{ t('models.capText') }}</span>
                     </Button>
                     <Button
                       :variant="getCaps(item.config).vision ? 'secondary' : 'ghost'"
                       size="xs"
                       class="h-5 gap-1 px-1.5 text-[10px]"
                       :class="getCaps(item.config).vision ? 'text-foreground ring-1 ring-foreground/20' : 'text-muted-foreground/50'"
-                      title="视觉输入（用于远程 LLM 字幕 OCR）"
+                      :title="t('models.capVisionDesc')"
                       @click="toggleCapability(item.id, 'vision')"
                     >
                       <ImageIcon class="size-2.5" />
-                      <span>视觉</span>
+                      <span>{{ t('models.capVision') }}</span>
                     </Button>
                     <Button
                       :variant="getCaps(item.config).audio ? 'secondary' : 'ghost'"
                       size="xs"
                       class="h-5 gap-1 px-1.5 text-[10px]"
                       :class="getCaps(item.config).audio ? 'text-foreground' : 'text-muted-foreground/50'"
-                      title="音频输入"
+                      :title="t('models.capAudioDesc')"
                       @click="toggleCapability(item.id, 'audio')"
                     >
                       <Mic class="size-2.5" />
-                      <span>音频</span>
+                      <span>{{ t('models.capAudio') }}</span>
                     </Button>
                     <Button
                       :variant="getCaps(item.config).reasoning ? 'secondary' : 'ghost'"
                       size="xs"
                       class="h-5 gap-1 px-1.5 text-[10px]"
                       :class="getCaps(item.config).reasoning ? 'text-foreground' : 'text-muted-foreground/50'"
-                      title="深度推理"
+                      :title="t('models.capReasoningDesc')"
                       @click="toggleCapability(item.id, 'reasoning')"
                     >
                       <Brain class="size-2.5" />
-                      <span>推理</span>
+                      <span>{{ t('models.capReasoning') }}</span>
                     </Button>
 
                     <Badge
@@ -922,7 +924,7 @@ watch(llmSourceIds, (ids) => {
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      title="配置模型能力与参数"
+                      :title="t('models.configCapabilities')"
                       @click="openModelCapDialog(item.id)"
                     >
                       <SlidersHorizontal class="size-3.5" />
@@ -935,7 +937,7 @@ watch(llmSourceIds, (ids) => {
                       @click="store.savePreferences({ default_llm_provider: item.id })"
                     >
                       <Star class="size-3" />
-                      <span>默认</span>
+                      <span>{{ t('common.default') }}</span>
                     </Button>
                     <Button
                       variant="outline"
@@ -945,12 +947,12 @@ watch(llmSourceIds, (ids) => {
                       @click="testInstance(item.id)"
                     >
                       <Zap v-if="testingInstanceId !== item.id" class="size-3" />
-                      <span>测试</span>
+                      <span>{{ t('common.test') }}</span>
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      title="移除模型"
+                      :title="t('models.removeModel')"
                       @click="removeModelInstance(item.id)"
                     >
                       <Minus class="size-3.5 text-destructive" />
@@ -965,7 +967,7 @@ watch(llmSourceIds, (ids) => {
             <div class="bg-muted/20 p-5">
               <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
-                  <h3 class="text-sm font-semibold">可用模型</h3>
+                  <h3 class="text-sm font-semibold">{{ t('models.availableModels') }}</h3>
                   <Badge v-if="availableModels.length > 0" variant="outline" class="text-[10px]">
                     {{ filteredAvailableModels.length }}/{{ availableModels.length }}
                   </Badge>
@@ -976,7 +978,7 @@ watch(llmSourceIds, (ids) => {
                     <Search class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
                     <Input
                       v-model="availableSearch"
-                      placeholder="筛选模型..."
+                      :placeholder="t('models.filterModels')"
                       class="h-8 w-52 pl-8 text-xs"
                     />
                   </div>
@@ -987,7 +989,7 @@ watch(llmSourceIds, (ids) => {
                     @click="fetchAvailableModels"
                   >
                     <RefreshCw v-if="!fetchingModels" class="size-3.5" />
-                    <span>获取模型</span>
+                    <span>{{ t('models.fetchModels') }}</span>
                   </Button>
                 </div>
               </div>
@@ -996,7 +998,7 @@ watch(llmSourceIds, (ids) => {
                 v-if="availableModels.length === 0"
                 class="rounded-md border border-dashed border-border p-5 text-center text-xs text-muted-foreground"
               >
-                点击「获取模型」拉取可用模型列表
+                {{ t('models.emptyAvailableModels') }}
               </div>
 
               <div v-else class="grid max-h-72 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
@@ -1010,7 +1012,7 @@ watch(llmSourceIds, (ids) => {
                     :variant="configuredModelNameSet.has(m) ? 'secondary' : 'outline'"
                     size="icon-xs"
                     class="size-6 shrink-0"
-                    :title="configuredModelNameSet.has(m) ? '移除' : '添加'"
+                    :title="configuredModelNameSet.has(m) ? t('models.removeModel') : t('common.add')"
                     @click="toggleModelFromAvailable(m)"
                   >
                     <Check v-if="configuredModelNameSet.has(m)" class="size-3.5 text-success" />
@@ -1027,7 +1029,7 @@ watch(llmSourceIds, (ids) => {
         <Server class="size-10 opacity-35" />
         <Button size="sm" @click="showPresetDialog = true">
           <Plus class="size-4" />
-          <span>新增提供商</span>
+          <span>{{ t('models.addProvider') }}</span>
         </Button>
       </div>
     </div>
@@ -1041,12 +1043,12 @@ watch(llmSourceIds, (ids) => {
         <section class="space-y-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <h2 class="text-sm font-semibold">远程 ASR</h2>
+              <h2 class="text-sm font-semibold">{{ t('models.remoteAsrTitle') }}</h2>
               <Badge variant="secondary" class="text-[10px]">{{ asrNames.length }}</Badge>
             </div>
             <Button size="xs" @click="openNewAsrDialog">
               <Plus class="size-3.5" />
-              <span>新增远程 ASR</span>
+              <span>{{ t('models.addRemoteAsr') }}</span>
             </Button>
           </div>
 
@@ -1054,7 +1056,7 @@ watch(llmSourceIds, (ids) => {
             v-if="asrNames.length === 0"
             class="border-dashed p-6 text-center text-xs text-muted-foreground"
           >
-            暂无远程 ASR 配置
+            {{ t('models.emptyRemoteAsr') }}
           </Card>
 
           <div v-else class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -1067,7 +1069,7 @@ watch(llmSourceIds, (ids) => {
                     variant="default"
                     class="px-1.5 py-0 text-[10px]"
                   >
-                    默认
+                    {{ t('common.default') }}
                   </Badge>
                 </div>
                 <p class="mt-1.5 truncate font-mono text-xs text-muted-foreground">
@@ -1087,15 +1089,15 @@ watch(llmSourceIds, (ids) => {
                   @click="store.savePreferences({ default_asr_provider: name })"
                 >
                   <Star class="size-3" />
-                  <span>默认</span>
+                  <span>{{ t('common.default') }}</span>
                 </Button>
                 <Button variant="outline" size="xs" class="h-7 px-2 text-[11px]" @click="testAsr(name)">
                   <Zap class="size-3" />
-                  <span>测试</span>
+                  <span>{{ t('common.test') }}</span>
                 </Button>
                 <Button variant="outline" size="xs" class="h-7 px-2 text-[11px]" @click="openEditAsrDialog(name)">
                   <Pencil class="size-3" />
-                  <span>编辑</span>
+                  <span>{{ t('common.edit') }}</span>
                 </Button>
                 <Button
                   variant="ghost"
@@ -1116,14 +1118,14 @@ watch(llmSourceIds, (ids) => {
         <section class="space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <h2 class="text-sm font-semibold">本地离线 ASR</h2>
+              <h2 class="text-sm font-semibold">{{ t('models.localAsrTitle') }}</h2>
               <Badge variant="secondary" class="text-[10px]">
                 {{ localAsrModels.filter((m) => m.downloaded).length }}/{{ localAsrModels.length }}
               </Badge>
             </div>
             <div class="relative flex items-center">
               <Search class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
-              <Input v-model="asrSearch" placeholder="搜索语音模型..." class="h-8 w-56 pl-8 text-xs" />
+              <Input v-model="asrSearch" :placeholder="t('models.searchAsrPlaceholder')" class="h-8 w-56 pl-8 text-xs" />
             </div>
           </div>
 
@@ -1139,7 +1141,7 @@ watch(llmSourceIds, (ids) => {
                       variant="default"
                       class="px-1.5 py-0 text-[10px]"
                     >
-                      默认
+                      {{ t('common.default') }}
                     </Badge>
                   </div>
                   <Badge v-if="m.downloaded" variant="success" class="gap-1">
@@ -1159,7 +1161,7 @@ watch(llmSourceIds, (ids) => {
                   <div class="flex items-center justify-between text-xs">
                     <span class="text-muted-foreground">{{ store.modelDownloads[m.id].progress }}%</span>
                     <Button variant="ghost" size="xs" class="h-6 text-destructive" @click="cancelDownload(m.id)">
-                      <X class="size-3" /> 取消
+                      <X class="size-3" /> {{ t('common.cancel') }}
                     </Button>
                   </div>
                   <Progress :model-value="store.modelDownloads[m.id].progress" />
@@ -1168,11 +1170,11 @@ watch(llmSourceIds, (ids) => {
                 <div v-else class="flex items-center gap-1.5">
                   <Button v-if="!m.downloaded" size="xs" @click="downloadModel(m.id)">
                     <Download class="size-3.5" />
-                    <span>下载</span>
+                    <span>{{ t('common.download') }}</span>
                   </Button>
                   <Button v-else variant="outline" size="xs" class="text-destructive" @click="deleteModel(m.id)">
                     <Trash2 class="size-3.5" />
-                    <span>删除</span>
+                    <span>{{ t('common.delete') }}</span>
                   </Button>
                   <Button
                     v-if="store.preferences.default_local_asr_model !== m.id"
@@ -1182,7 +1184,7 @@ watch(llmSourceIds, (ids) => {
                     @click="store.savePreferences({ default_local_asr_model: m.id })"
                   >
                     <Star class="size-3" />
-                    <span>设为默认</span>
+                    <span>{{ t('common.setDefault') }}</span>
                   </Button>
                 </div>
               </div>
@@ -1201,12 +1203,12 @@ watch(llmSourceIds, (ids) => {
         <section class="space-y-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-2">
-              <h2 class="text-sm font-semibold">远程视觉模型 (LLM)</h2>
+              <h2 class="text-sm font-semibold">{{ t('models.remoteVisionTitle') }}</h2>
               <Badge variant="secondary" class="text-[10px]">{{ visionModels.length }}</Badge>
             </div>
             <Button variant="outline" size="xs" @click="activeTab = 'llm'">
               <Plus class="size-3.5" />
-              <span>去对话模型勾选「视觉」</span>
+              <span>{{ t('models.goMarkVision') }}</span>
             </Button>
           </div>
 
@@ -1214,7 +1216,7 @@ watch(llmSourceIds, (ids) => {
             v-if="visionModels.length === 0"
             class="border-dashed p-6 text-center text-xs text-muted-foreground"
           >
-            暂无具备「视觉」能力的 LLM 模型
+            {{ t('models.emptyVisionModels') }}
           </Card>
 
           <div v-else class="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -1227,7 +1229,7 @@ watch(llmSourceIds, (ids) => {
                     variant="default"
                     class="px-1.5 py-0 text-[10px]"
                   >
-                    默认
+                    {{ t('common.default') }}
                   </Badge>
                 </div>
                 <div class="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -1235,7 +1237,7 @@ watch(llmSourceIds, (ids) => {
                     {{ item.config.source_id || item.id.split('/')[0] }}
                   </Badge>
                   <Badge variant="outline" class="gap-1 text-[10px]">
-                    <ImageIcon class="size-2.5" /> 视觉
+                    <ImageIcon class="size-2.5" /> {{ t('models.capVision') }}
                   </Badge>
                 </div>
               </div>
@@ -1249,7 +1251,7 @@ watch(llmSourceIds, (ids) => {
                   @click="store.savePreferences({ default_remote_ocr_provider: item.id })"
                 >
                   <Star class="size-3" />
-                  <span>设为默认</span>
+                  <span>{{ t('common.setDefault') }}</span>
                 </Button>
                 <Button
                   variant="outline"
@@ -1259,13 +1261,13 @@ watch(llmSourceIds, (ids) => {
                   @click="testInstance(item.id)"
                 >
                   <Zap v-if="testingInstanceId !== item.id" class="size-3" />
-                  <span>测试</span>
+                  <span>{{ t('common.test') }}</span>
                 </Button>
                 <Button
                   variant="ghost"
                   size="icon-xs"
                   class="ml-auto"
-                  title="配置能力与参数"
+                  :title="t('models.configCapabilities')"
                   @click="openModelCapDialog(item.id)"
                 >
                   <SlidersHorizontal class="size-3.5" />
@@ -1281,22 +1283,22 @@ watch(llmSourceIds, (ids) => {
         <section class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3">
-              <h2 class="text-sm font-semibold">本地离线 OCR</h2>
+              <h2 class="text-sm font-semibold">{{ t('models.localOcrTitle') }}</h2>
               <Tabs
                 :model-value="ocrRoleFilter"
                 @update:model-value="ocrRoleFilter = $event as 'all' | 'rec' | 'det'"
               >
                 <TabsList>
-                  <TabsTrigger value="all">全部 ({{ store.models.filter((m) => m.category === 'ocr').length }})</TabsTrigger>
-                  <TabsTrigger value="rec">识别 ({{ store.models.filter((m) => m.category === 'ocr' && m.role === 'rec').length }})</TabsTrigger>
-                  <TabsTrigger value="det">检测 ({{ store.models.filter((m) => m.category === 'ocr' && m.role === 'det').length }})</TabsTrigger>
+                  <TabsTrigger value="all">{{ t('common.all') }} ({{ store.models.filter((m) => m.category === 'ocr').length }})</TabsTrigger>
+                  <TabsTrigger value="rec">{{ t('models.ocrRoleRec') }} ({{ store.models.filter((m) => m.category === 'ocr' && m.role === 'rec').length }})</TabsTrigger>
+                  <TabsTrigger value="det">{{ t('models.ocrRoleDet') }} ({{ store.models.filter((m) => m.category === 'ocr' && m.role === 'det').length }})</TabsTrigger>
                 </TabsList>
               </Tabs>
             </div>
 
             <div class="relative flex items-center">
               <Search class="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
-              <Input v-model="ocrSearch" placeholder="搜索 OCR 模型..." class="h-8 w-52 pl-8 text-xs" />
+              <Input v-model="ocrSearch" :placeholder="t('models.searchOcrPlaceholder')" class="h-8 w-52 pl-8 text-xs" />
             </div>
           </div>
 
@@ -1308,14 +1310,14 @@ watch(llmSourceIds, (ids) => {
                     <span class="text-sm font-semibold">{{ m.id }}</span>
                     <Badge variant="secondary" class="text-[10px] uppercase">{{ m.engine }}</Badge>
                     <Badge v-if="m.role" variant="outline" class="text-[10px]">
-                      {{ m.role === 'det' ? '检测' : '识别' }}
+                      {{ m.role === 'det' ? t('models.ocrRoleDet') : t('models.ocrRoleRec') }}
                     </Badge>
                     <Badge
                       v-if="m.role === 'rec' && store.preferences.default_local_ocr_model === m.id"
                       variant="default"
                       class="px-1.5 py-0 text-[10px]"
                     >
-                      默认
+                      {{ t('common.default') }}
                     </Badge>
                   </div>
                   <Badge v-if="m.downloaded" variant="success" class="gap-1">
@@ -1335,7 +1337,7 @@ watch(llmSourceIds, (ids) => {
                   <div class="flex items-center justify-between text-xs">
                     <span class="text-muted-foreground">{{ store.modelDownloads[m.id].progress }}%</span>
                     <Button variant="ghost" size="xs" class="h-6 text-destructive" @click="cancelDownload(m.id)">
-                      <X class="size-3" /> 取消
+                      <X class="size-3" /> {{ t('common.cancel') }}
                     </Button>
                   </div>
                   <Progress :model-value="store.modelDownloads[m.id].progress" />
@@ -1344,11 +1346,11 @@ watch(llmSourceIds, (ids) => {
                 <div v-else class="flex items-center gap-1.5">
                   <Button v-if="!m.downloaded" size="xs" @click="downloadModel(m.id)">
                     <Download class="size-3.5" />
-                    <span>下载</span>
+                    <span>{{ t('common.download') }}</span>
                   </Button>
                   <Button v-else variant="outline" size="xs" class="text-destructive" @click="deleteModel(m.id)">
                     <Trash2 class="size-3.5" />
-                    <span>删除</span>
+                    <span>{{ t('common.delete') }}</span>
                   </Button>
                   <Button
                     v-if="m.role === 'rec' && store.preferences.default_local_ocr_model !== m.id"
@@ -1358,7 +1360,7 @@ watch(llmSourceIds, (ids) => {
                     @click="store.savePreferences({ default_local_ocr_model: m.id })"
                   >
                     <Star class="size-3" />
-                    <span>设为默认</span>
+                    <span>{{ t('common.setDefault') }}</span>
                   </Button>
                 </div>
               </div>
@@ -1397,7 +1399,7 @@ watch(llmSourceIds, (ids) => {
                 <div class="flex items-center justify-between text-xs">
                   <span class="text-muted-foreground">{{ store.modelDownloads[m.id].progress }}%</span>
                   <Button variant="ghost" size="xs" class="h-6 text-destructive" @click="cancelDownload(m.id)">
-                    <X class="size-3" /> 取消
+                    <X class="size-3" /> {{ t('common.cancel') }}
                   </Button>
                 </div>
                 <Progress :model-value="store.modelDownloads[m.id].progress" />
@@ -1406,11 +1408,11 @@ watch(llmSourceIds, (ids) => {
               <div v-else class="flex items-center gap-2">
                 <Button v-if="!m.downloaded" size="xs" @click="downloadModel(m.id)">
                   <Download class="size-3.5" />
-                  <span>下载</span>
+                  <span>{{ t('common.download') }}</span>
                 </Button>
                 <Button v-else variant="outline" size="xs" class="text-destructive" @click="deleteModel(m.id)">
                   <Trash2 class="size-3.5" />
-                  <span>删除</span>
+                  <span>{{ t('common.delete') }}</span>
                 </Button>
               </div>
             </div>
@@ -1422,35 +1424,35 @@ watch(llmSourceIds, (ids) => {
     <!-- Model Capability & Parameter Config Dialog -->
     <Dialog
       v-model:open="showModelCapDialog"
-      :title="`模型能力与参数 · ${editingInstanceId ?? ''}`"
+      :title="t('models.capDialogTitle', { id: editingInstanceId ?? '' })"
     >
       <div class="space-y-4">
         <div class="divide-y divide-border rounded-lg border border-border">
           <div class="flex items-center justify-between px-3.5 py-2.5 text-xs">
             <div class="flex items-center gap-2">
               <MessageSquare class="size-3.5 text-muted-foreground" />
-              <span>文本对话 / 翻译</span>
+              <span>{{ t('models.capTextDesc') }}</span>
             </div>
             <Switch v-model="editingModelForm.capabilities.text" />
           </div>
           <div class="flex items-center justify-between px-3.5 py-2.5 text-xs">
             <div class="flex items-center gap-2">
               <ImageIcon class="size-3.5 text-muted-foreground" />
-              <span>视觉输入（支持字幕 OCR）</span>
+              <span>{{ t('models.capVisionDesc') }}</span>
             </div>
             <Switch v-model="editingModelForm.capabilities.vision" />
           </div>
           <div class="flex items-center justify-between px-3.5 py-2.5 text-xs">
             <div class="flex items-center gap-2">
               <Mic class="size-3.5 text-muted-foreground" />
-              <span>音频输入</span>
+              <span>{{ t('models.capAudioDesc') }}</span>
             </div>
             <Switch v-model="editingModelForm.capabilities.audio" />
           </div>
           <div class="flex items-center justify-between px-3.5 py-2.5 text-xs">
             <div class="flex items-center gap-2">
               <Brain class="size-3.5 text-muted-foreground" />
-              <span>深度推理</span>
+              <span>{{ t('models.capReasoningDesc') }}</span>
             </div>
             <Switch v-model="editingModelForm.capabilities.reasoning" />
           </div>
@@ -1459,27 +1461,27 @@ watch(llmSourceIds, (ids) => {
         <div class="grid grid-cols-3 gap-3">
           <div class="space-y-1.5">
             <Label>Temperature</Label>
-            <Input v-model="editingModelForm.temperature" type="number" step="0.1" placeholder="默认" />
+            <Input v-model="editingModelForm.temperature" type="number" step="0.1" :placeholder="t('common.default')" />
           </div>
           <div class="space-y-1.5">
             <Label>Top P</Label>
-            <Input v-model="editingModelForm.top_p" type="number" step="0.05" placeholder="默认" />
+            <Input v-model="editingModelForm.top_p" type="number" step="0.05" :placeholder="t('common.default')" />
           </div>
           <div class="space-y-1.5">
             <Label>Top K</Label>
-            <Input v-model="editingModelForm.top_k" type="number" step="1" placeholder="默认" />
+            <Input v-model="editingModelForm.top_k" type="number" step="1" :placeholder="t('common.default')" />
           </div>
         </div>
       </div>
 
       <div class="flex justify-end gap-2 pt-2">
-        <Button variant="outline" size="sm" @click="showModelCapDialog = false">取消</Button>
-        <Button size="sm" @click="saveModelCapabilities">保存</Button>
+        <Button variant="outline" size="sm" @click="showModelCapDialog = false">{{ t('common.cancel') }}</Button>
+        <Button size="sm" @click="saveModelCapabilities">{{ t('common.save') }}</Button>
       </div>
     </Dialog>
 
     <!-- LLM Preset Picker Dialog -->
-    <Dialog v-model:open="showPresetDialog" title="选择提供商模板">
+    <Dialog v-model:open="showPresetDialog" :title="t('models.chooseLlmPreset')">
       <div class="grid gap-2 sm:grid-cols-2">
         <Card
           v-for="p in llmPresets"
@@ -1494,7 +1496,7 @@ watch(llmSourceIds, (ids) => {
     </Dialog>
 
     <!-- Remote ASR Create/Edit Dialog (AstrBot Grid Mode Modal) -->
-    <Dialog v-model:open="showAsrDialog" :title="editingAsrExisting ? `编辑 ${asrName}` : '新增远程 ASR'">
+    <Dialog v-model:open="showAsrDialog" :title="editingAsrExisting ? t('models.editRemoteAsr', { name: asrName }) : t('models.addRemoteAsr')">
       <div class="space-y-3.5">
         <div v-if="!editingAsrExisting" class="flex flex-wrap gap-1.5">
           <Button
@@ -1510,22 +1512,22 @@ watch(llmSourceIds, (ids) => {
 
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <Label>名称</Label>
+            <Label>{{ t('common.name') }}</Label>
             <Input v-model="asrName" :disabled="editingAsrExisting" placeholder="openai-whisper" />
           </div>
           <div class="space-y-1.5">
-            <Label>模型 ID</Label>
+            <Label>{{ t('models.modelId') }}</Label>
             <Input v-model="asrForm.model" placeholder="whisper-1" />
           </div>
         </div>
 
         <div class="space-y-1.5">
-          <Label>API Base URL</Label>
+          <Label>{{ t('models.baseUrl') }}</Label>
           <Input v-model="asrForm.base_url" placeholder="https://api.openai.com/v1" />
         </div>
 
         <div class="space-y-1.5">
-          <Label>API Key</Label>
+          <Label>{{ t('models.apiKey') }}</Label>
           <div class="relative flex items-center">
             <Input
               v-model="asrForm.api_key"
@@ -1546,14 +1548,14 @@ watch(llmSourceIds, (ids) => {
         </div>
 
         <div class="space-y-1.5">
-          <Label>提示词（可选）</Label>
+          <Label>{{ t('models.promptOpt') }}</Label>
           <Input v-model="asrPromptStr" />
         </div>
       </div>
 
       <div class="flex justify-end gap-2 pt-2">
-        <Button variant="outline" size="sm" @click="showAsrDialog = false">取消</Button>
-        <Button size="sm" @click="saveAsr">保存</Button>
+        <Button variant="outline" size="sm" @click="showAsrDialog = false">{{ t('common.cancel') }}</Button>
+        <Button size="sm" @click="saveAsr">{{ t('common.save') }}</Button>
       </div>
     </Dialog>
   </div>

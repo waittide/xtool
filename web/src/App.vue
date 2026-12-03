@@ -80,7 +80,7 @@ async function submitLogin() {
     await store.login(passwordInput.value)
     passwordInput.value = ''
   } catch (err) {
-    loginError.value = err instanceof Error ? err.message : '登录失败'
+    loginError.value = err instanceof Error ? err.message : t('common.loginFailed')
   } finally {
     loggingIn.value = false
   }
@@ -141,7 +141,7 @@ async function submitLogin() {
             variant="ghost"
             size="icon-xs"
             class="shrink-0 text-muted-foreground hover:text-foreground"
-            :title="collapsed ? '展开侧边栏 (Ctrl+B)' : '折叠侧边栏 (Ctrl+B)'"
+            :title="collapsed ? t('app.expandSidebar') : t('app.collapseSidebar')"
             @click="toggleSidebar"
           >
             <PanelLeftOpen v-if="collapsed" class="size-4" />

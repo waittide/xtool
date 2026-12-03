@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ArrowRight, Boxes, Captions, Languages } from 'lucide-vue-next'
 import { onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { Badge, Card } from '@/components/ui'
 import { api } from '@/lib/api'
 import { useSystemStore } from '@/stores/system'
 
 const store = useSystemStore()
+const { t } = useI18n()
 const translateCount = ref(0)
 const subtitleCount = ref(0)
 
@@ -26,7 +28,7 @@ onMounted(async () => {
 <template>
   <div class="flex-1 overflow-y-auto p-8">
     <div class="mx-auto max-w-4xl space-y-6">
-      <h1 class="text-xl font-semibold tracking-tight">首页</h1>
+      <h1 class="text-xl font-semibold tracking-tight">{{ t('nav.home') }}</h1>
 
       <section class="grid gap-4 md:grid-cols-3">
         <RouterLink to="/translate" class="group block">
@@ -38,7 +40,7 @@ onMounted(async () => {
               <Badge variant="outline">{{ translateCount }}</Badge>
             </div>
             <div class="mt-4 flex items-center justify-between">
-              <span class="text-sm font-medium">翻译</span>
+              <span class="text-sm font-medium">{{ t('nav.translate') }}</span>
               <ArrowRight class="size-4 text-muted-foreground transition group-hover:translate-x-0.5" />
             </div>
           </Card>
@@ -53,7 +55,7 @@ onMounted(async () => {
               <Badge variant="outline">{{ subtitleCount }}</Badge>
             </div>
             <div class="mt-4 flex items-center justify-between">
-              <span class="text-sm font-medium">字幕</span>
+              <span class="text-sm font-medium">{{ t('nav.subtitle') }}</span>
               <ArrowRight class="size-4 text-muted-foreground transition group-hover:translate-x-0.5" />
             </div>
           </Card>
@@ -70,7 +72,7 @@ onMounted(async () => {
               </Badge>
             </div>
             <div class="mt-4 flex items-center justify-between">
-              <span class="text-sm font-medium">模型</span>
+              <span class="text-sm font-medium">{{ t('nav.models') }}</span>
               <ArrowRight class="size-4 text-muted-foreground transition group-hover:translate-x-0.5" />
             </div>
           </Card>

@@ -58,7 +58,7 @@ function triggerExport() {
       @update:model-value="onFormatChange"
     >
       <SelectTrigger size="sm" class="w-32">
-        <SelectValue placeholder="格式" />
+        <SelectValue :placeholder="t('common.format')" />
       </SelectTrigger>
       <SelectContent>
         <SelectItem v-for="f in formats" :key="f.value" :value="f.value">
@@ -72,7 +72,7 @@ function triggerExport() {
       @update:model-value="onModeChange"
     >
       <SelectTrigger size="sm" class="w-52">
-        <SelectValue placeholder="导出内容" />
+        <SelectValue :placeholder="t('common.exportContent')" />
       </SelectTrigger>
       <SelectContent>
         <SelectItem v-for="m in modes" :key="m.value" :value="m.value">
