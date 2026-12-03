@@ -29,13 +29,10 @@ xtool-core = { path = "../../crates/xtool-core" }
 xtool-server = { path = "../../crates/xtool-server" }
 
 [features]
-default = []
+default = ["local-asr"]
 local-asr = ["xtool-server/local-asr"]
 mac-aarch = ["xtool-server/mac-aarch"]
 mac-x86_64 = ["xtool-server/mac-x86_64"]
 windows = ["xtool-server/windows"]
 linux = ["xtool-server/linux"]
 cuda = ["xtool-server/cuda"]
-
-[patch.crates-io]
-whisper-rs-sys = { path = "../../vendor/whisper-rs-sys" }

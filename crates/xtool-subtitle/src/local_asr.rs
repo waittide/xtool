@@ -1,5 +1,5 @@
-//! Local offline ASR & speaker diarization backend powered by `xtool-asr-engine`
-//! (feature-gated under `local-asr`).
+//! Pure-Rust local offline ASR & speaker diarization backend powered by `xtool-asr-engine`
+//! (ONNX Runtime multi-engines + Silero VAD ONNX + pure-Rust Diarization, zero cmake).
 
 use std::path::Path;
 
@@ -10,6 +10,7 @@ use crate::model::TranscribeParams;
 use crate::remote_asr::AsrTranscriptionResult;
 
 #[cfg(feature = "local-asr")]
+#[allow(clippy::too_many_arguments)]
 pub async fn transcribe_local(
     project_id: &str,
     ffmpeg_bin: &str,
@@ -20,9 +21,10 @@ pub async fn transcribe_local(
     events: &EventBus,
     cancel: &CancellationToken,
 ) -> Result<AsrTranscriptionResult, String> {
+    use std::sync::Arc;
+
     use crate::media::extract_wav_16k;
     use crate::model::{TranscriptSegment, WordTiming};
-    use std::sync::Arc;
 
     events.emit(
         "subtitle",
@@ -37,24 +39,40 @@ pub async fn transcribe_local(
 
     let wav_path = work_dir.join("audio_16k.wav");
     extract_wav_16k(ffmpeg_bin, media_path, &wav_path).await?;
+    let wav_str = wav_path.to_string_lossy().into_owned();
 
-    let engine = xtool_asr_engine::Engine::new(xtool_asr_engine::EngineConfig {
+    let mut engine = xtool_asr_engine::Engine::new(xtool_asr_engine::EngineConfig {
         cache_dir: models_dir.to_path_buf(),
-        use_gpu: params.use_gpu,
+        use_gpu: Some(params.use_gpu),
         ..Default::default()
     });
+
+    let keywords = params
+        .prompt
+        .as_deref()
+        .map(|p| {
+            p.split([',', '\n', '，'])
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .filter(|v| !v.is_empty());
 
     let options = xtool_asr_engine::TranscribeOptions {
         model: params.local_model.clone(),
         lang: if params.language == "auto" || params.language.trim().is_empty() {
-            None
+            Some("auto".to_string())
         } else {
             Some(params.language.clone())
         },
         enable_diarize: Some(params.enable_diarize),
         max_speakers: params.max_speakers,
         enable_vad: Some(params.enable_vad),
-        init_prompt: params.prompt.clone(),
+        advanced: keywords.map(|kw| xtool_asr_engine::types::AdvancedTranscribe {
+            keywords: Some(kw),
+            ..Default::default()
+        }),
         ..Default::default()
     };
 
@@ -111,7 +129,16 @@ pub async fn transcribe_local(
     };
 
     let output = engine
-        .transcribe_audio(&wav_path, options, None, Some(callbacks))
+        .transcribe_audio(
+            &wav_str,
+            options,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Some(callbacks),
+        )
         .await
         .map_err(|e| format!("Local ASR failed: {e}"))?;
 
@@ -143,7 +170,7 @@ pub async fn transcribe_local(
         .collect();
 
     Ok(AsrTranscriptionResult {
-        detected_language: output.detected_language,
+        detected_language: (!output.language.trim().is_empty()).then_some(output.language),
         segments,
     })
 }
@@ -161,7 +188,7 @@ pub async fn transcribe_local(
     _cancel: &CancellationToken,
 ) -> Result<AsrTranscriptionResult, String> {
     Err(
-        "Local offline ASR engine is not compiled into this binary. Rebuild with `--features local-asr` (requires cmake for Whisper/Diarize) or switch backend to Cloud ASR."
+        "Local offline ASR engine is disabled in this build. Rebuild with `--features local-asr` or switch backend to Cloud ASR."
             .to_string(),
     )
 }

@@ -64,9 +64,31 @@
         "accuracy": 5,
         "speed": 5,
         "bestFor": [
-          "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el",
-          "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es",
-          "sv", "ru", "uk"
+          "bg",
+          "hr",
+          "cs",
+          "da",
+          "nl",
+          "en",
+          "et",
+          "fi",
+          "fr",
+          "de",
+          "el",
+          "hu",
+          "it",
+          "lv",
+          "lt",
+          "mt",
+          "pl",
+          "pt",
+          "ro",
+          "sk",
+          "sl",
+          "es",
+          "sv",
+          "ru",
+          "uk"
         ],
         "image": "grey-parrot.png",
         "languageSupport": {
@@ -116,67 +138,43 @@
           "config.json"
         ]
       },
-      "ui": {"size": "700MB", "ramMb": 2048, "accuracy": 5, "speed": 4.5, "image": "macaw.png", "languageSupport": {"kind": "restricted", "languages": ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"]}}
-    },
-    {
-      "id": "tiny",
-      "engine": "whisper",
-      "source": { "type": "whisper-ggml", "model": "tiny" },
-      "ui": {"size": "80MB", "ramMb": 1024, "accuracy": 1, "speed": 5, "image": "hummingbird.png", "languageSupport": {"kind": "multilingual"}}
-    },
-    {
-      "id": "tiny.en",
-      "engine": "whisper",
-      "source": { "type": "whisper-ggml", "model": "tiny.en" },
-      "ui": {"size": "80MB", "ramMb": 1024, "accuracy": 1, "speed": 5, "image": "hummingbird.png", "languageSupport": {"kind": "single_language", "language": "en"}}
-    },
-    {
-      "id": "base",
-      "engine": "whisper",
-      "source": { "type": "whisper-ggml", "model": "base" },
-      "ui": {"size": "150MB", "ramMb": 1024, "accuracy": 1, "speed": 4, "image": "otter.png", "languageSupport": {"kind": "multilingual"}}
-    },
-    {
-      "id": "base.en",
-      "engine": "whisper",
-      "source": { "type": "whisper-ggml", "model": "base.en" },
-      "ui": {"size": "150MB", "ramMb": 1024, "accuracy": 1, "speed": 4, "image": "otter.png", "languageSupport": {"kind": "single_language", "language": "en"}}
-    },
-    {
-      "id": "small",
-      "engine": "whisper",
-      "source": { "type": "whisper-ggml", "model": "small" },
-      "ui": {"size": "480MB", "ramMb": 2048, "accuracy": 3, "speed": 4, "image": "fox.png", "languageSupport": {"kind": "multilingual"}}
-    },
-    {
-      "id": "small.en",
-      "engine": "whisper",
-      "source": { "type": "whisper-ggml", "model": "small.en" },
-      "ui": {"size": "480MB", "ramMb": 2048, "accuracy": 3.5, "speed": 4, "image": "fox.png", "languageSupport": {"kind": "single_language", "language": "en"}}
-    },
-    {
-      "id": "medium",
-      "engine": "whisper",
-      "source": { "type": "whisper-ggml", "model": "medium" },
-      "ui": {"size": "1.5GB", "ramMb": 5120, "accuracy": 4, "speed": 2, "image": "bear.png", "languageSupport": {"kind": "multilingual"}}
-    },
-    {
-      "id": "medium.en",
-      "engine": "whisper",
-      "source": { "type": "whisper-ggml", "model": "medium.en" },
-      "ui": {"size": "1.5GB", "ramMb": 5120, "accuracy": 5, "speed": 2, "image": "bear.png", "languageSupport": {"kind": "single_language", "language": "en"}}
-    },
-    {
-      "id": "large-v3-turbo",
-      "engine": "whisper",
-      "source": { "type": "whisper-ggml", "model": "large-v3-turbo" },
-      "ui": {"size": "1.6GB", "ramMb": 6144, "accuracy": 4.5, "speed": 3, "bestFor": ["es", "it", "pt", "en", "pl", "ja", "de", "ru", "nl", "fr", "uk", "tr"], "image": "phoenix.png", "languageSupport": {"kind": "multilingual"}}
-    },
-    {
-      "id": "large-v3",
-      "engine": "whisper",
-      "source": { "type": "whisper-ggml", "model": "large-v3" },
-      "ui": {"size": "3.1GB", "ramMb": 10240, "accuracy": 5, "speed": 1, "bestFor": ["es", "it", "ko", "pt", "en", "pl", "ca", "ja", "de", "ru", "nl", "fr", "id", "uk", "tr", "ms", "sv", "zh", "fi", "no"], "image": "elephant.png", "languageSupport": {"kind": "multilingual"}}
+      "ui": {
+        "size": "700MB",
+        "ramMb": 2048,
+        "accuracy": 5,
+        "speed": 4.5,
+        "image": "macaw.png",
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": [
+            "bg",
+            "hr",
+            "cs",
+            "da",
+            "nl",
+            "en",
+            "et",
+            "fi",
+            "fr",
+            "de",
+            "el",
+            "hu",
+            "it",
+            "lv",
+            "lt",
+            "mt",
+            "pl",
+            "pt",
+            "ro",
+            "sk",
+            "sl",
+            "es",
+            "sv",
+            "ru",
+            "uk"
+          ]
+        }
+      }
     },
     {
       "id": "moonshine-tiny",
@@ -186,12 +184,31 @@
         "type": "hf",
         "repo": "UsefulSensors/moonshine",
         "files": [
-          { "path": "onnx/merged/tiny/quantized/encoder_model.onnx", "dest": "encoder_model.onnx" },
-          { "path": "onnx/merged/tiny/quantized/decoder_model_merged.onnx", "dest": "decoder_model_merged.onnx" },
-          { "path": "onnx/merged/base/float/tokenizer.json", "dest": "tokenizer.json" }
+          {
+            "path": "onnx/merged/tiny/quantized/encoder_model.onnx",
+            "dest": "encoder_model.onnx"
+          },
+          {
+            "path": "onnx/merged/tiny/quantized/decoder_model_merged.onnx",
+            "dest": "decoder_model_merged.onnx"
+          },
+          {
+            "path": "onnx/merged/base/float/tokenizer.json",
+            "dest": "tokenizer.json"
+          }
         ]
       },
-      "ui": {"size": "60MB", "ramMb": 1024, "accuracy": 1, "speed": 5, "image": "bat.png", "languageSupport": {"kind": "single_language", "language": "en"}}
+      "ui": {
+        "size": "60MB",
+        "ramMb": 1024,
+        "accuracy": 1,
+        "speed": 5,
+        "image": "bat.png",
+        "languageSupport": {
+          "kind": "single_language",
+          "language": "en"
+        }
+      }
     },
     {
       "id": "moonshine-tiny-ar",
@@ -201,12 +218,31 @@
         "type": "hf",
         "repo": "UsefulSensors/moonshine",
         "files": [
-          { "path": "onnx/merged/tiny-ar/float/encoder_model.onnx", "dest": "encoder_model.onnx" },
-          { "path": "onnx/merged/tiny-ar/float/decoder_model_merged.onnx", "dest": "decoder_model_merged.onnx" },
-          { "path": "onnx/merged/base/float/tokenizer.json", "dest": "tokenizer.json" }
+          {
+            "path": "onnx/merged/tiny-ar/float/encoder_model.onnx",
+            "dest": "encoder_model.onnx"
+          },
+          {
+            "path": "onnx/merged/tiny-ar/float/decoder_model_merged.onnx",
+            "dest": "decoder_model_merged.onnx"
+          },
+          {
+            "path": "onnx/merged/base/float/tokenizer.json",
+            "dest": "tokenizer.json"
+          }
         ]
       },
-      "ui": {"size": "120MB", "ramMb": 1024, "accuracy": 3, "speed": 5, "image": "bat.png", "languageSupport": {"kind": "single_language", "language": "ar"}}
+      "ui": {
+        "size": "120MB",
+        "ramMb": 1024,
+        "accuracy": 3,
+        "speed": 5,
+        "image": "bat.png",
+        "languageSupport": {
+          "kind": "single_language",
+          "language": "ar"
+        }
+      }
     },
     {
       "id": "moonshine-tiny-zh",
@@ -216,12 +252,31 @@
         "type": "hf",
         "repo": "UsefulSensors/moonshine",
         "files": [
-          { "path": "onnx/merged/tiny-zh/float/encoder_model.onnx", "dest": "encoder_model.onnx" },
-          { "path": "onnx/merged/tiny-zh/float/decoder_model_merged.onnx", "dest": "decoder_model_merged.onnx" },
-          { "path": "onnx/merged/base/float/tokenizer.json", "dest": "tokenizer.json" }
+          {
+            "path": "onnx/merged/tiny-zh/float/encoder_model.onnx",
+            "dest": "encoder_model.onnx"
+          },
+          {
+            "path": "onnx/merged/tiny-zh/float/decoder_model_merged.onnx",
+            "dest": "decoder_model_merged.onnx"
+          },
+          {
+            "path": "onnx/merged/base/float/tokenizer.json",
+            "dest": "tokenizer.json"
+          }
         ]
       },
-      "ui": {"size": "120MB", "ramMb": 1024, "accuracy": 3, "speed": 5, "image": "bat.png", "languageSupport": {"kind": "single_language", "language": "zh"}}
+      "ui": {
+        "size": "120MB",
+        "ramMb": 1024,
+        "accuracy": 3,
+        "speed": 5,
+        "image": "bat.png",
+        "languageSupport": {
+          "kind": "single_language",
+          "language": "zh"
+        }
+      }
     },
     {
       "id": "moonshine-tiny-ja",
@@ -231,12 +286,31 @@
         "type": "hf",
         "repo": "UsefulSensors/moonshine",
         "files": [
-          { "path": "onnx/merged/tiny-ja/float/encoder_model.onnx", "dest": "encoder_model.onnx" },
-          { "path": "onnx/merged/tiny-ja/float/decoder_model_merged.onnx", "dest": "decoder_model_merged.onnx" },
-          { "path": "onnx/merged/base/float/tokenizer.json", "dest": "tokenizer.json" }
+          {
+            "path": "onnx/merged/tiny-ja/float/encoder_model.onnx",
+            "dest": "encoder_model.onnx"
+          },
+          {
+            "path": "onnx/merged/tiny-ja/float/decoder_model_merged.onnx",
+            "dest": "decoder_model_merged.onnx"
+          },
+          {
+            "path": "onnx/merged/base/float/tokenizer.json",
+            "dest": "tokenizer.json"
+          }
         ]
       },
-      "ui": {"size": "120MB", "ramMb": 1024, "accuracy": 3, "speed": 5, "image": "bat.png", "languageSupport": {"kind": "single_language", "language": "ja"}}
+      "ui": {
+        "size": "120MB",
+        "ramMb": 1024,
+        "accuracy": 3,
+        "speed": 5,
+        "image": "bat.png",
+        "languageSupport": {
+          "kind": "single_language",
+          "language": "ja"
+        }
+      }
     },
     {
       "id": "moonshine-tiny-ko",
@@ -246,12 +320,31 @@
         "type": "hf",
         "repo": "UsefulSensors/moonshine",
         "files": [
-          { "path": "onnx/merged/tiny-ko/float/encoder_model.onnx", "dest": "encoder_model.onnx" },
-          { "path": "onnx/merged/tiny-ko/float/decoder_model_merged.onnx", "dest": "decoder_model_merged.onnx" },
-          { "path": "onnx/merged/base/float/tokenizer.json", "dest": "tokenizer.json" }
+          {
+            "path": "onnx/merged/tiny-ko/float/encoder_model.onnx",
+            "dest": "encoder_model.onnx"
+          },
+          {
+            "path": "onnx/merged/tiny-ko/float/decoder_model_merged.onnx",
+            "dest": "decoder_model_merged.onnx"
+          },
+          {
+            "path": "onnx/merged/base/float/tokenizer.json",
+            "dest": "tokenizer.json"
+          }
         ]
       },
-      "ui": {"size": "120MB", "ramMb": 1024, "accuracy": 3, "speed": 5, "image": "bat.png", "languageSupport": {"kind": "single_language", "language": "ko"}}
+      "ui": {
+        "size": "120MB",
+        "ramMb": 1024,
+        "accuracy": 3,
+        "speed": 5,
+        "image": "bat.png",
+        "languageSupport": {
+          "kind": "single_language",
+          "language": "ko"
+        }
+      }
     },
     {
       "id": "moonshine-tiny-uk",
@@ -261,12 +354,31 @@
         "type": "hf",
         "repo": "UsefulSensors/moonshine",
         "files": [
-          { "path": "onnx/merged/tiny-uk/float/encoder_model.onnx", "dest": "encoder_model.onnx" },
-          { "path": "onnx/merged/tiny-uk/float/decoder_model_merged.onnx", "dest": "decoder_model_merged.onnx" },
-          { "path": "onnx/merged/base/float/tokenizer.json", "dest": "tokenizer.json" }
+          {
+            "path": "onnx/merged/tiny-uk/float/encoder_model.onnx",
+            "dest": "encoder_model.onnx"
+          },
+          {
+            "path": "onnx/merged/tiny-uk/float/decoder_model_merged.onnx",
+            "dest": "decoder_model_merged.onnx"
+          },
+          {
+            "path": "onnx/merged/base/float/tokenizer.json",
+            "dest": "tokenizer.json"
+          }
         ]
       },
-      "ui": {"size": "120MB", "ramMb": 1024, "accuracy": 2, "speed": 5, "image": "bat.png", "languageSupport": {"kind": "single_language", "language": "uk"}}
+      "ui": {
+        "size": "120MB",
+        "ramMb": 1024,
+        "accuracy": 2,
+        "speed": 5,
+        "image": "bat.png",
+        "languageSupport": {
+          "kind": "single_language",
+          "language": "uk"
+        }
+      }
     },
     {
       "id": "moonshine-tiny-vi",
@@ -276,12 +388,31 @@
         "type": "hf",
         "repo": "UsefulSensors/moonshine",
         "files": [
-          { "path": "onnx/merged/tiny-vi/float/encoder_model.onnx", "dest": "encoder_model.onnx" },
-          { "path": "onnx/merged/tiny-vi/float/decoder_model_merged.onnx", "dest": "decoder_model_merged.onnx" },
-          { "path": "onnx/merged/base/float/tokenizer.json", "dest": "tokenizer.json" }
+          {
+            "path": "onnx/merged/tiny-vi/float/encoder_model.onnx",
+            "dest": "encoder_model.onnx"
+          },
+          {
+            "path": "onnx/merged/tiny-vi/float/decoder_model_merged.onnx",
+            "dest": "decoder_model_merged.onnx"
+          },
+          {
+            "path": "onnx/merged/base/float/tokenizer.json",
+            "dest": "tokenizer.json"
+          }
         ]
       },
-      "ui": {"size": "120MB", "ramMb": 1024, "accuracy": 3, "speed": 5, "image": "bat.png", "languageSupport": {"kind": "single_language", "language": "vi"}}
+      "ui": {
+        "size": "120MB",
+        "ramMb": 1024,
+        "accuracy": 3,
+        "speed": 5,
+        "image": "bat.png",
+        "languageSupport": {
+          "kind": "single_language",
+          "language": "vi"
+        }
+      }
     },
     {
       "id": "moonshine-base",
@@ -291,12 +422,31 @@
         "type": "hf",
         "repo": "UsefulSensors/moonshine",
         "files": [
-          { "path": "onnx/merged/base/quantized/encoder_model.onnx", "dest": "encoder_model.onnx" },
-          { "path": "onnx/merged/base/quantized/decoder_model_merged.onnx", "dest": "decoder_model_merged.onnx" },
-          { "path": "onnx/merged/base/float/tokenizer.json", "dest": "tokenizer.json" }
+          {
+            "path": "onnx/merged/base/quantized/encoder_model.onnx",
+            "dest": "encoder_model.onnx"
+          },
+          {
+            "path": "onnx/merged/base/quantized/decoder_model_merged.onnx",
+            "dest": "decoder_model_merged.onnx"
+          },
+          {
+            "path": "onnx/merged/base/float/tokenizer.json",
+            "dest": "tokenizer.json"
+          }
         ]
       },
-      "ui": {"size": "200MB", "ramMb": 1024, "accuracy": 2, "speed": 5, "image": "hedgehog.png", "languageSupport": {"kind": "single_language", "language": "en"}}
+      "ui": {
+        "size": "200MB",
+        "ramMb": 1024,
+        "accuracy": 2,
+        "speed": 5,
+        "image": "hedgehog.png",
+        "languageSupport": {
+          "kind": "single_language",
+          "language": "en"
+        }
+      }
     },
     {
       "id": "sense-voice",
@@ -305,9 +455,34 @@
       "source": {
         "type": "hf",
         "repo": "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
-        "files": ["model.int8.onnx", "tokens.txt"]
+        "files": [
+          "model.int8.onnx",
+          "tokens.txt"
+        ]
       },
-      "ui": {"size": "230MB", "ramMb": 1024, "accuracy": 4, "speed": 5, "bestFor": ["zh", "ja", "ko", "yue"], "image": "panda.png", "languageSupport": {"kind": "restricted", "languages": ["zh", "en", "ja", "ko", "yue"]}}
+      "ui": {
+        "size": "230MB",
+        "ramMb": 1024,
+        "accuracy": 4,
+        "speed": 5,
+        "bestFor": [
+          "zh",
+          "ja",
+          "ko",
+          "yue"
+        ],
+        "image": "panda.png",
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": [
+            "zh",
+            "en",
+            "ja",
+            "ko",
+            "yue"
+          ]
+        }
+      }
     },
     {
       "id": "canary",
@@ -321,10 +496,49 @@
           "encoder-model.int8.onnx",
           "decoder-model.int8.onnx",
           "vocab.txt",
-          { "path": "nemo128.onnx", "repo": "istupakov/parakeet-tdt-0.6b-v3-onnx" }
+          {
+            "path": "nemo128.onnx",
+            "repo": "istupakov/parakeet-tdt-0.6b-v3-onnx"
+          }
         ]
       },
-      "ui": {"size": "1GB", "ramMb": 3072, "accuracy": 5, "speed": 4, "image": "parrot.png", "languageSupport": {"kind": "restricted", "languages": ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"]}}
+      "ui": {
+        "size": "1GB",
+        "ramMb": 3072,
+        "accuracy": 5,
+        "speed": 4,
+        "image": "parrot.png",
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": [
+            "bg",
+            "hr",
+            "cs",
+            "da",
+            "nl",
+            "en",
+            "et",
+            "fi",
+            "fr",
+            "de",
+            "el",
+            "hu",
+            "it",
+            "lv",
+            "lt",
+            "mt",
+            "pl",
+            "pt",
+            "ro",
+            "sk",
+            "sl",
+            "es",
+            "sv",
+            "ru",
+            "uk"
+          ]
+        }
+      }
     },
     {
       "id": "cohere",
@@ -342,7 +556,32 @@
           "tokens.txt"
         ]
       },
-      "ui": {"size": "2GB", "ramMb": 4096, "accuracy": 5, "speed": 2, "image": "moose.png", "languageSupport": {"kind": "restricted", "languages": ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"]}}
+      "ui": {
+        "size": "2GB",
+        "ramMb": 4096,
+        "accuracy": 5,
+        "speed": 2,
+        "image": "moose.png",
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": [
+            "ar",
+            "de",
+            "el",
+            "en",
+            "es",
+            "fr",
+            "it",
+            "ja",
+            "ko",
+            "nl",
+            "pl",
+            "pt",
+            "vi",
+            "zh"
+          ]
+        }
+      }
     },
     {
       "id": "gigaam-v3",
@@ -353,11 +592,29 @@
         "type": "hf",
         "repo": "istupakov/gigaam-v3-onnx",
         "files": [
-          { "path": "v3_e2e_ctc.int8.onnx", "dest": "model.int8.onnx" },
-          { "path": "v3_e2e_ctc_vocab.txt", "dest": "vocab.txt" }
+          {
+            "path": "v3_e2e_ctc.int8.onnx",
+            "dest": "model.int8.onnx"
+          },
+          {
+            "path": "v3_e2e_ctc_vocab.txt",
+            "dest": "vocab.txt"
+          }
         ]
       },
-      "ui": {"size": "225MB", "ramMb": 2048, "accuracy": 5, "speed": 5, "image": "arctic-wolf.png", "languageSupport": {"kind": "restricted", "languages": ["ru"]}}
+      "ui": {
+        "size": "225MB",
+        "ramMb": 2048,
+        "accuracy": 5,
+        "speed": 5,
+        "image": "arctic-wolf.png",
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": [
+            "ru"
+          ]
+        }
+      }
     },
     {
       "id": "gigaam-multilingual",
@@ -368,11 +625,39 @@
         "type": "hf",
         "repo": "istupakov/gigaam-multilingual-large-ctc-onnx",
         "files": [
-          { "path": "multilingual_large_ctc.int8.onnx", "dest": "model.int8.onnx" },
-          { "path": "multilingual_vocab.txt", "dest": "vocab.txt" }
+          {
+            "path": "multilingual_large_ctc.int8.onnx",
+            "dest": "model.int8.onnx"
+          },
+          {
+            "path": "multilingual_vocab.txt",
+            "dest": "vocab.txt"
+          }
         ]
       },
-      "ui": {"size": "592MB", "ramMb": 3072, "accuracy": 4, "speed": 4, "bestFor": ["ru", "kk", "ky", "uz"], "image": "snow-leopard.png", "languageSupport": {"kind": "restricted", "languages": ["ru", "kk", "ky", "uz", "en"]}}
+      "ui": {
+        "size": "592MB",
+        "ramMb": 3072,
+        "accuracy": 4,
+        "speed": 4,
+        "bestFor": [
+          "ru",
+          "kk",
+          "ky",
+          "uz"
+        ],
+        "image": "snow-leopard.png",
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": [
+            "ru",
+            "kk",
+            "ky",
+            "uz",
+            "en"
+          ]
+        }
+      }
     },
     {
       "id": "omni-asr-1b-ctc",
@@ -381,9 +666,22 @@
       "source": {
         "type": "hf",
         "repo": "csukuangfj2/sherpa-onnx-omnilingual-asr-1600-languages-1B-ctc-v2-2026-02-05",
-        "files": ["model.onnx", "model.weights", "tokens.txt"]
+        "files": [
+          "model.onnx",
+          "model.weights",
+          "tokens.txt"
+        ]
       },
-      "ui": {"size": "3.7GB", "ramMb": 4096, "accuracy": 3.5, "speed": 2, "image": "lyrebird.png", "languageSupport": {"kind": "multilingual"}}
+      "ui": {
+        "size": "3.7GB",
+        "ramMb": 4096,
+        "accuracy": 3.5,
+        "speed": 2,
+        "image": "lyrebird.png",
+        "languageSupport": {
+          "kind": "multilingual"
+        }
+      }
     },
     {
       "id": "gigaam-v4-ctc",
@@ -425,27 +723,45 @@
         "ramMb": 2048,
         "bestFor": [],
         "image": "arctic-wolf.png",
-        "languageSupport": { "kind": "restricted", "languages": ["ru", "en"] }
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": [
+            "ru",
+            "en"
+          ]
+        }
       }
     }
   ],
   "_vad_comment": "Voice-activity detection model, auto-downloaded during transcription (not user-selectable).",
   "vad": {
-    "repo": "ggml-org/whisper-vad",
-    "file": "ggml-silero-v5.1.2.bin"
+    "repo": "onnx-community/silero-vad",
+    "file": "onnx/model.onnx"
   },
   "_diarize_comment": "Speaker diarization model — user-downloadable, has its own UI card.",
   "diarize": {
     "id": "speaker-diarize",
     "repo": "altunenes/speaker-diarization-community-1-onnx",
-    "files": ["segmentation-community-1.onnx", "embedding_model.onnx"],
-    "ui": {"size": "40MB", "accuracy": 3, "image": "diarize.png", "languageSupport": {"kind": "multilingual"}}
+    "files": [
+      "segmentation-community-1.onnx",
+      "embedding_model.onnx"
+    ],
+    "ui": {
+      "size": "40MB",
+      "accuracy": 3,
+      "image": "diarize.png",
+      "languageSupport": {
+        "kind": "multilingual"
+      }
+    }
   },
   "_diarizeSortformer_comment": "Default speaker diarization model: NVIDIA Nemotron-3-Diarization (Sortformer v3, up to 8 speakers). The model above stays as the lighter option and handles more than 8 speakers.",
   "diarizeSortformer": {
     "id": "speaker-diarize-sortformer",
     "repo": "altunenes/parakeet-rs",
-    "files": ["nemotron-3-diarization/nemotron3_diar_v3.onnx"],
+    "files": [
+      "nemotron-3-diarization/nemotron3_diar_v3.onnx"
+    ],
     "revision": "4d2a8bc71f5c896ec40faa59732e6716295edaf2",
     "license": {
       "spdx": "OpenMDW-1.1",
@@ -453,7 +769,15 @@
       "attribution": "NVIDIA Nemotron-3-Diarization; ONNX conversion by altunenes",
       "commercialUse": true
     },
-    "ui": {"size": "400MB", "ramMb": 1024, "accuracy": 4.5, "image": "diarize.png", "languageSupport": {"kind": "multilingual"}}
+    "ui": {
+      "size": "400MB",
+      "ramMb": 1024,
+      "accuracy": 4.5,
+      "image": "diarize.png",
+      "languageSupport": {
+        "kind": "multilingual"
+      }
+    }
   },
   "_aligner_comment": "Optional MMS forced-alignment model, downloaded separately under CC BY-NC 4.0.",
   "aligner": {
@@ -471,6 +795,14 @@
       "attribution": "Meta MMS forced-alignment model; upstream conversion by MahmoudAshraf; ONNX conversion by onnx-community",
       "commercialUse": false
     },
-    "ui": {"size": "317MB", "ramMb": 1024, "accuracy": 4, "image": "diarize.png", "languageSupport": {"kind": "multilingual"}}
+    "ui": {
+      "size": "317MB",
+      "ramMb": 1024,
+      "accuracy": 4,
+      "image": "diarize.png",
+      "languageSupport": {
+        "kind": "multilingual"
+      }
+    }
   }
 }

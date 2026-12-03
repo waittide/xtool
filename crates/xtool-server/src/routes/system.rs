@@ -97,7 +97,7 @@ async fn system_info(
             subtitle: true,
             remote_asr: true,
             local_onnx: xtool_subtitle::HAS_LOCAL_ASR,
-            local_whisper: xtool_subtitle::HAS_LOCAL_ASR,
+            local_whisper: false,
             diarize: xtool_subtitle::HAS_LOCAL_ASR,
             desktop_native_fs: state.runtime_mode == RuntimeMode::Desktop,
         },

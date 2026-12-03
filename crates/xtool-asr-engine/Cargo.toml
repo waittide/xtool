@@ -3,14 +3,12 @@ name = "xtool-asr-engine"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Local offline ASR & diarization engine for XTool (Whisper + ONNX multi-engines + Diarize)"
+description = "Pure-Rust local offline ASR & diarization engine for XTool (ONNX multi-engines + Silero VAD + Diarize)"
 publish = false
 
 [dependencies]
-whisper-rs = { version = "0.16.0", default-features = false, features = ["tracing_backend", "raw-api"] }
 diarize = { package = "xtool-diarize", path = "../xtool-diarize" }
 hf-hub = "0.5.0"
-dirs = "5.0"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 zip = { version = "4.3.0", default-features = false, features = ["deflate"] }
@@ -35,24 +33,22 @@ rustfft = "6"
 unicode-normalization = "0.1"
 
 [features]
-coreml = ["whisper-rs/coreml", "diarize/coreml", "ort/coreml"]
+coreml = ["diarize/coreml", "ort/coreml"]
 directml = ["diarize/directml", "ort/directml"]
-load-dynamic = ["ort/load-dynamic"]
-cuda = ["whisper-rs/cuda", "diarize/load-dynamic", "load-dynamic"]
-openblas = ["whisper-rs/openblas"]
-metal = ["whisper-rs/metal"]
-rocm = ["whisper-rs/hipblas"]
-vulkan = ["whisper-rs/vulkan"]
+load-dynamic = ["ort/load-dynamic", "diarize/load-dynamic"]
+cuda = ["diarize/load-dynamic", "load-dynamic"]
+rocm = []
 
-# Platform/arch presets
-mac-aarch = ["coreml", "metal"]
-mac-x86_64 = ["metal", "diarize/load-dynamic", "load-dynamic"]
-windows = ["vulkan", "directml"]  # Whisper GPU via Vulkan + Pyannote via DirectML (requires Vulkan SDK: https://vulkan.lunarg.com)
-linux = ["vulkan"]
+# Platform/arch presets (100% pure Rust + ONNX Runtime, zero cmake)
+mac-aarch = ["coreml"]
+mac-x86_64 = ["load-dynamic"]
+windows = ["directml"]
+linux = []
 
-# Note: Had issues with OpenBLAS + Vulkan, so removed OpenBLAS
-
-default = ["mac-aarch"]
+default = []
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util"] }
+
+[lints]
+workspace = true

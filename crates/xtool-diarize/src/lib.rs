@@ -1,3 +1,6 @@
+#![allow(clippy::all)]
+
+pub mod fbank;
 mod session;
 
 mod pyannote;
@@ -46,13 +49,13 @@ pub type ProgressFn<'a> = dyn Fn(i32) + Send + Sync + 'a;
 
 #[doc(hidden)]
 pub mod raw {
+    pub use crate::fbank::{compute_fbank, convert_integer_to_float_audio};
     pub use crate::pyannote::embedding::EmbeddingExtractor;
     pub use crate::pyannote::identify::EmbeddingManager;
     pub use crate::pyannote::segment::{get_segments, Segment};
     pub use crate::sortformer::features::Sample;
     pub use crate::sortformer::model::SortformerModel;
     pub use crate::wav::read_wav;
-    pub use knf_rs::{compute_fbank, convert_integer_to_float_audio};
 }
 
 /// Split `samples` (mono, 16 kHz for Sortformer) into disjoint, time-ordered speech

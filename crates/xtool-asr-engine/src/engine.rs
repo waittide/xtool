@@ -2,12 +2,9 @@ use crate::formatting::{
     CensorStyle, PostProcessConfig, TextCase, TextDensity, process_segments_until,
 };
 use crate::post_process::vad_snap::{VadSnapConfig, extract_vad_intervals, snap_timestamps_to_vad};
-use crate::types::{
-    Callbacks, DiarizeBackend, LabeledProgressFn, NewSegmentFn, Segment, SpeechSegment,
-};
+use crate::types::{Callbacks, DiarizeBackend, LabeledProgressFn, Segment, SpeechSegment};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Frontend-requested content formatting applied after structural line-wrapping.
 #[derive(Clone, Debug, Default)]

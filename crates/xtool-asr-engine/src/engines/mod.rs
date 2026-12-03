@@ -1,22 +1,17 @@
-//! Transcription engine backends.
-//!
-//! This module provides different speech recognition backends:
-//! - **Whisper**: OpenAI's Whisper model via whisper-rs (GGML format)
-//! - **Parakeet**: NVIDIA's NeMo Parakeet model via transcribe-rs (ONNX format)
-//! - **Moonshine**: Useful Sensors' Moonshine via transcribe-rs (ONNX format)
-//! - **SenseVoice**: FunAudioLLM SenseVoice via transcribe-rs (ONNX format)
-//! - **GigaAM**: Sber's Russian GigaAM v3 CTC via transcribe-rs (ONNX format)
-//! - **OmniAsr**: Facebook Omni-ASR 300M CTC via ORT (ONNX format)
+//! Pure-Rust ONNX transcription engine backends:
+//! - **Parakeet**: NVIDIA NeMo Parakeet TDT (ONNX)
+//! - **SenseVoice**: FunAudioLLM SenseVoice zh/en/ja/ko/yue (ONNX)
+//! - **Canary**: NVIDIA Canary multilingual (ONNX)
+//! - **Moonshine**: Useful Sensors Moonshine (ONNX)
+//! - **Cohere**: Cohere Transcribe int4 (ONNX)
+//! - **GigaAM**: Sber GigaAM v3 CTC (ONNX)
+//! - **OmniAsr**: Meta Omni-ASR 300M CTC (ONNX)
 
 use crate::engine::EngineConfig;
 use crate::manifest::Engine as ModelEngine;
-use crate::types::{
-    LabeledProgressFn, NewSegmentFn, ProgressType, Segment, SpeechSegment, TranscribeOptions,
-};
+use crate::types::{LabeledProgressFn, NewSegmentFn, Segment, SpeechSegment, TranscribeOptions};
 use eyre::{Result, eyre};
 use std::path::Path;
-
-pub mod whisper;
 
 pub mod canary;
 pub mod cohere;
@@ -26,9 +21,6 @@ pub mod omni_asr;
 pub mod onnx;
 pub mod parakeet;
 pub mod sense_voice;
-
-// Re-export commonly used items
-pub use whisper::{SHOULD_CANCEL, create_context, run_transcription_pipeline};
 
 pub use canary::transcribe_canary;
 pub use cohere::transcribe_cohere;
@@ -82,41 +74,9 @@ pub async fn run_engine(
             .await
         }
         ModelEngine::Whisper => {
-            if let Some(cb) = progress {
-                cb(0, ProgressType::Analyze, "progressSteps.analyze.loading");
-            }
-            tracing::info!(
-                "Whisper: loading model context (model={}, use_gpu={:?})",
-                options.model,
-                cfg.use_gpu
-            );
-            let ctx_start = std::time::Instant::now();
-            let ctx = crate::engines::whisper::create_context(
-                model_path,
-                &options.model,
-                cfg.gpu_device,
-                cfg.use_gpu,
-                cfg.enable_dtw,
-                cfg.enable_flash_attn,
+            eyre::bail!(
+                "GGML whisper.cpp models require C++/cmake and are disabled in pure-Rust XTool. Use an ONNX model (sense-voice, parakeet, orukeet, canary, moonshine, omni-asr) or Cloud ASR."
             )
-            .map_err(|e| eyre!("Failed to create Whisper context: {}", e))?;
-            tracing::info!(
-                "Whisper: model context ready in {:.2}s",
-                ctx_start.elapsed().as_secs_f64()
-            );
-            if let Some(cb) = progress {
-                cb(100, ProgressType::Analyze, "progressSteps.analyze.loading");
-            }
-
-            crate::engines::whisper::run_transcription_pipeline(
-                ctx,
-                speech_segments,
-                options.clone(),
-                progress,
-                new_segment_callback,
-                abort_callback,
-            )
-            .await
         }
         ModelEngine::SenseVoice => {
             crate::engines::sense_voice::transcribe_sense_voice(

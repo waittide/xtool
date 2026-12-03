@@ -92,7 +92,7 @@ impl Default for TranscribeParams {
         Self {
             backend: AsrBackendKind::Cloud,
             asr_provider: String::new(),
-            local_model: "whisper-small".to_string(),
+            local_model: "sense-voice".to_string(),
             language: "auto".to_string(),
             enable_diarize: false,
             max_speakers: None,

@@ -21,11 +21,11 @@ uuid.workspace = true
 xtool-core.workspace = true
 xtool-translate.workspace = true
 
-# Optional local offline ASR + diarization engine (requires cmake for whisper-rs-sys / knf-rs-sys)
+# Pure-Rust local offline ASR + diarization engine (ONNX Runtime, zero cmake)
 xtool-asr-engine = { path = "../xtool-asr-engine", default-features = false, optional = true }
 
 [features]
-default = []
+default = ["local-asr"]
 local-asr = ["dep:xtool-asr-engine"]
 mac-aarch = ["local-asr", "xtool-asr-engine/mac-aarch"]
 mac-x86_64 = ["local-asr", "xtool-asr-engine/mac-x86_64"]

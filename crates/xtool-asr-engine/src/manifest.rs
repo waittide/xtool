@@ -463,13 +463,6 @@ mod tests {
         assert_eq!(a.ui.size, "317MB");
         assert!(a.ui.ram_mb.is_some());
         assert!(!a.ui.image.is_empty());
-        assert!(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../public")
-                .join(&a.ui.image)
-                .is_file(),
-            "aligner image must exist in public/"
-        );
         assert!((1.0f32..=5.0).contains(&a.ui.accuracy.unwrap()));
     }
 

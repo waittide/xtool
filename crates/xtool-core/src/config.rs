@@ -49,7 +49,7 @@ impl Default for UiPreferences {
             last_tool: "home".to_string(),
             default_llm_provider: String::new(),
             default_asr_provider: String::new(),
-            default_local_asr_model: "whisper-small".to_string(),
+            default_local_asr_model: "sense-voice".to_string(),
             subtitle_export_mode: "source_then_target".to_string(),
             subtitle_export_format: "srt".to_string(),
         }

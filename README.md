@@ -12,12 +12,12 @@ xtool/
 │   ├── xtool-core/          # 配置持久化、多协议 LLM 客户端、字幕解析/四模式导出(SRT/VTT/ASS/TXT)、工作区、SSE、安全策略
 │   ├── xtool-translate/     # 翻译工作台（重构自 translate，支持 TXT/目录 + SRT/VTT/ASS 字幕翻译）
 │   ├── xtool-subtitle/      # 字幕与语音转写（媒体流、云端 ASR、本地模型清单与下载、编辑与翻译联动）
-│   ├── xtool-asr-engine/    # 本地离线 ASR 多引擎（重构自 auto-subs：Whisper + Parakeet/SenseVoice/Canary/Moonshine 等）
-│   ├── xtool-diarize/       # 说话人分离（Sortformer / Pyannote）
+│   ├── xtool-asr-engine/    # 纯 Rust 本地离线 ONNX ASR 多引擎（SenseVoice / Parakeet / Canary / Moonshine / OmniASR + Silero VAD，零 cmake）
+│   ├── xtool-diarize/       # 纯 Rust 说话人分离（Sortformer / Pyannote + 纯 Rust realfft Kaldi fbank，零 cmake）
 │   └── xtool-server/        # 统一 Axum 服务 + CLI + rust-embed 内嵌前端（Web 部署单二进制）
 ├── apps/
 │   └── xtool-app/           # Tauri v2 桌面客户端（127.0.0.1:0 本地网关 + 升级自动清 WebView 缓存 + 原生文件选择器）
-└── web/                     # Vue 3 + TypeScript + Vite + Tailwind CSS v4 + Pinia + Reka UI + vue-i18n
+└── web/                     # Vue 3 + TypeScript + Vite + Tailwind CSS v4 + shadcn-vue (Reka UI) + Pinia + vue-i18n
 ```
 
 ### 核心特性
@@ -52,15 +52,17 @@ pnpm --dir web run build
 ### 2. 运行 Web 服务（`xtool-server`）
 
 ```bash
-# 默认模式（支持翻译 + 云端 ASR + 字幕编辑导出 + 模型管理）
+# 默认已开启纯 Rust 本地 ONNX ASR + 说话人分离（零 cmake 依赖）
 cargo run -p xtool-server -- --bind 127.0.0.1:8092 --data-dir ./data
 
 # 监听非回环地址时必须指定密码
 cargo run -p xtool-server -- --bind 0.0.0.0:8092 --password "your-secret" --data-dir ./data
 
-# 开启本地离线 Whisper / ONNX ASR / 说话人分离（需安装 cmake 及对应平台 GPU SDK）
-cargo build --release -p xtool-server --features local-asr
-# 平台预设: --features mac-aarch | mac-x86_64 | windows | linux | cuda
+# 精简 Web 模式（关闭本地 ONNX 推理，仅保留云端 ASR + 翻译）
+cargo build --release -p xtool-server --no-default-features
+
+# 平台硬件加速预设: --features mac-aarch | mac-x86_64 | windows | linux | cuda
+cargo build --release -p xtool-server --features mac-aarch
 ```
 
 ### 3. 构建 / 运行桌面客户端（`apps/xtool-app`）
