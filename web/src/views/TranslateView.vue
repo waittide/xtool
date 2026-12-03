@@ -23,6 +23,7 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   Dialog,
   Input,
   Label,
@@ -47,7 +48,12 @@ const route = useRoute()
 const { t } = useI18n()
 
 const projects = ref<TranslateProjectSummary[]>([])
-const showProjectList = ref(true)
+const showProjectList = computed({
+  get: () => !store.preferences.translate_sidebar_collapsed,
+  set: (visible: boolean) => {
+    void store.savePreferences({ translate_sidebar_collapsed: !visible })
+  },
+})
 const selectedId = ref<string | null>(null)
 const items = ref<TranslateItemView[]>([])
 const totalItems = ref(0)
@@ -56,6 +62,10 @@ const fileFilter = ref<string>('')
 const searchQuery = ref('')
 const offset = ref(0)
 const limit = 100
+const uploadProgress = ref(0)
+const isDraggingDropzone = ref(false)
+const pendingDeleteProject = ref<TranslateProjectSummary | null>(null)
+const deletingProject = ref(false)
 
 const editingKey = ref<string | null>(null)
 const editingDraft = ref('')
@@ -86,6 +96,7 @@ const providerNames = computed(() => Object.keys(store.llmProviders))
 const desktopCapable = computed(() => isTauriDesktop() && !!store.info?.capabilities.desktop_native_fs)
 
 let unsubSse: (() => void) | null = null
+let unsubSseStatus: (() => void) | null = null
 let itemReloadTimer: number | null = null
 
 async function loadProjects() {
@@ -145,11 +156,23 @@ onMounted(async () => {
       store.notify(String(ev.payload.message ?? t('toast.translateTaskError')), 'error')
     }
   })
+  unsubSseStatus = sseHub.onStatus((connected, reconnected) => {
+    if (connected && reconnected) {
+      void loadProjects()
+      void loadItems()
+    }
+  })
 })
 
 onUnmounted(() => {
   unsubSse?.()
+  unsubSseStatus?.()
   if (itemReloadTimer != null) window.clearTimeout(itemReloadTimer)
+})
+
+watch(selectedId, () => {
+  fileFilter.value = ''
+  offset.value = 0
 })
 
 watch([selectedId, statusFilter, fileFilter, offset], () => {
@@ -165,11 +188,23 @@ function triggerFilePick() {
   fileInputRef.value?.click()
 }
 
-function onFileInputChange(e: Event) {
-  const input = e.target as HTMLInputElement
-  uploadFiles.value = input.files ? Array.from(input.files) : []
+function applyPickedFiles(files: File[]) {
+  uploadFiles.value = files
   if (!newName.value && uploadFiles.value.length === 1) {
     newName.value = uploadFiles.value[0].name.replace(/\.[^.]+$/, '')
+  }
+}
+
+function onFileInputChange(e: Event) {
+  const input = e.target as HTMLInputElement
+  applyPickedFiles(input.files ? Array.from(input.files) : [])
+}
+
+function onDropFiles(e: DragEvent) {
+  isDraggingDropzone.value = false
+  const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : []
+  if (files.length > 0) {
+    applyPickedFiles(files)
   }
 }
 
@@ -179,6 +214,7 @@ async function submitUploadProject() {
     return
   }
   creating.value = true
+  uploadProgress.value = 0
   try {
     const form = new FormData()
     form.set('name', newName.value.trim())
@@ -190,7 +226,9 @@ async function submitUploadProject() {
     for (const f of uploadFiles.value) {
       form.append('files', f, f.name)
     }
-    const created = await api.uploadTranslateProject(form)
+    const created = await api.uploadTranslateProject(form, (pct) => {
+      uploadProgress.value = pct
+    })
     projects.value.unshift(created)
     selectedId.value = created.id
     showNewDialog.value = false
@@ -201,6 +239,7 @@ async function submitUploadProject() {
     store.notify(err instanceof Error ? err.message : t('toast.createProjectFailed'), 'error')
   } finally {
     creating.value = false
+    uploadProgress.value = 0
   }
 }
 
@@ -273,13 +312,21 @@ async function changeProjectProvider(provider: string) {
   }
 }
 
-async function removeProject(id: string) {
-  await api.deleteTranslateProject(id)
-  projects.value = projects.value.filter((p) => p.id !== id)
-  if (selectedId.value === id) {
-    selectedId.value = projects.value[0]?.id ?? null
+async function confirmRemoveProject() {
+  const target = pendingDeleteProject.value
+  if (!target) return
+  deletingProject.value = true
+  try {
+    await api.deleteTranslateProject(target.id)
+    projects.value = projects.value.filter((p) => p.id !== target.id)
+    if (selectedId.value === target.id) {
+      selectedId.value = projects.value[0]?.id ?? null
+    }
+    pendingDeleteProject.value = null
+    store.notify(t('toast.translateProjectDeleted'), 'info')
+  } finally {
+    deletingProject.value = false
   }
-  store.notify(t('toast.translateProjectDeleted'), 'info')
 }
 
 function startEdit(item: TranslateItemView) {
@@ -360,7 +407,7 @@ function badgeVariantFor(
               variant="ghost"
               size="icon-xs"
               class="size-6 opacity-0 transition group-hover:opacity-100"
-              @click.stop="removeProject(p.id)"
+              @click.stop="pendingDeleteProject = p"
             >
               <Trash2 class="size-3.5 text-destructive" />
             </Button>
@@ -465,6 +512,22 @@ function badgeVariantFor(
                 </TabsTrigger>
               </TabsList>
             </Tabs>
+
+            <Select
+              v-if="selectedProject.files.length > 1"
+              :model-value="fileFilter || '__all__'"
+              @update:model-value="fileFilter = $event === '__all__' ? '' : $event; offset = 0"
+            >
+              <SelectTrigger size="sm" class="h-8 w-40 text-xs">
+                <SelectValue :placeholder="t('translate.allFiles')" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">{{ t('translate.allFiles') }}</SelectItem>
+                <SelectItem v-for="f in selectedProject.files" :key="f" :value="f">
+                  {{ f }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
 
             <form class="relative" @submit.prevent="onSearchSubmit">
               <Search class="pointer-events-none absolute top-2 left-2.5 size-3.5 text-muted-foreground" />
@@ -633,7 +696,13 @@ function badgeVariantFor(
           </div>
         </div>
 
-        <div class="rounded-lg border border-dashed border-border p-4 text-center">
+        <div
+          class="rounded-lg border border-dashed p-4 text-center transition"
+          :class="isDraggingDropzone ? 'border-primary bg-primary/5' : 'border-border'"
+          @dragover.prevent="isDraggingDropzone = true"
+          @dragleave.prevent="isDraggingDropzone = false"
+          @drop.prevent="onDropFiles"
+        >
           <input
             ref="fileInputRef"
             type="file"
@@ -649,6 +718,12 @@ function badgeVariantFor(
           <p v-if="uploadFiles.length > 0" class="mt-2 flex items-center justify-center gap-1 text-xs text-success">
             <Check class="size-3.5" /> {{ t('translate.selectedFiles', { n: uploadFiles.length }) }}
           </p>
+          <div v-if="creating && uploadProgress > 0" class="mt-3 space-y-1">
+            <div class="flex justify-between text-[11px] text-muted-foreground">
+              <span>{{ t('common.uploadingPct', { pct: uploadProgress }) }}</span>
+            </div>
+            <Progress :model-value="uploadProgress" />
+          </div>
 
           <div v-if="desktopCapable" class="mt-3 flex justify-center gap-2 border-t border-border pt-3">
             <Button variant="outline" size="xs" @click="importFromDesktop(false)">
@@ -670,5 +745,14 @@ function badgeVariantFor(
         </Button>
       </div>
     </Dialog>
+
+    <ConfirmDialog
+      :open="!!pendingDeleteProject"
+      :title="t('common.confirmDeleteTitle')"
+      :description="t('common.confirmDeleteProject', { name: pendingDeleteProject?.name ?? '' })"
+      :loading="deletingProject"
+      @update:open="!$event && (pendingDeleteProject = null)"
+      @confirm="confirmRemoveProject"
+    />
   </div>
 </template>

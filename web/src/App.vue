@@ -179,6 +179,12 @@ async function submitLogin() {
       </aside>
 
       <main class="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-background">
+        <div
+          v-if="!store.sseConnected"
+          class="border-b border-warning/30 bg-warning/10 px-4 py-1.5 text-center text-xs font-medium text-warning"
+        >
+          {{ t('app.reconnecting') }}
+        </div>
         <RouterView />
       </main>
     </template>

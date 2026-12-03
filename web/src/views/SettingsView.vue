@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { Monitor, Moon, Sun } from 'lucide-vue-next'
+import { LogOut, Monitor, Moon, Sun } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
+  Badge,
+  Button,
   Card,
   Label,
   Select,
@@ -19,7 +21,7 @@ import type { SubtitleExportMode, SubtitleFormat, UiPreferences } from '@/types/
 
 const store = useSystemStore()
 const { t } = useI18n()
-const activeTab = ref<'general' | 'appearance'>('general')
+const activeTab = ref<'general' | 'appearance' | 'system'>('general')
 
 const llmNames = computed(() => Object.keys(store.llmProviders))
 const visionLlmNames = computed(() =>
@@ -58,10 +60,14 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
   <div class="flex flex-1 flex-col overflow-hidden">
     <header class="flex items-center justify-between border-b border-border bg-card px-6 py-3.5">
       <h1 class="text-base font-semibold tracking-tight">{{ t('nav.settings') }}</h1>
-      <Tabs :model-value="activeTab" @update:model-value="activeTab = $event as 'general' | 'appearance'">
+      <Tabs
+        :model-value="activeTab"
+        @update:model-value="activeTab = $event as 'general' | 'appearance' | 'system'"
+      >
         <TabsList>
           <TabsTrigger value="general">{{ t('settings.general') }}</TabsTrigger>
           <TabsTrigger value="appearance">{{ t('settings.appearance') }}</TabsTrigger>
+          <TabsTrigger value="system">{{ t('settings.systemTab') }}</TabsTrigger>
         </TabsList>
       </Tabs>
     </header>
@@ -203,7 +209,7 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
         </Card>
 
         <!-- Appearance -->
-        <Card v-else class="p-5">
+        <Card v-else-if="activeTab === 'appearance'" class="p-5">
           <Label class="mb-3 block">{{ t('settings.theme') }}</Label>
           <div class="grid grid-cols-3 gap-3">
             <Card
@@ -220,6 +226,72 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
               <component :is="item.icon" class="size-5" />
               <span class="text-xs font-medium">{{ item.label }}</span>
             </Card>
+          </div>
+        </Card>
+
+        <!-- System Diagnostics & Account -->
+        <Card v-else class="divide-y divide-border text-xs">
+          <div class="flex items-center justify-between gap-4 p-4">
+            <Label>{{ t('settings.version') }}</Label>
+            <span class="font-mono text-muted-foreground">
+              v{{ store.info?.version }} ({{ store.info?.build_id }})
+            </span>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 p-4">
+            <Label>{{ t('settings.runtimeMode') }}</Label>
+            <Badge variant="secondary">
+              {{ store.isDesktop ? t('app.desktop') : t('app.web') }}
+            </Badge>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 p-4">
+            <Label>{{ t('settings.ffmpegStatus') }}</Label>
+            <div class="flex min-w-0 items-center gap-2">
+              <Badge :variant="store.info?.ffmpeg_available ? 'success' : 'destructive'">
+                {{ store.info?.ffmpeg_available ? t('common.available') : t('common.unavailable') }}
+              </Badge>
+              <span
+                v-if="store.info?.ffmpeg_version"
+                class="max-w-72 truncate font-mono text-[11px] text-muted-foreground"
+                :title="store.info.ffmpeg_version"
+              >
+                {{ store.info.ffmpeg_version }}
+              </span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 p-4">
+            <Label>{{ t('settings.localEngines') }}</Label>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <Badge :variant="store.info?.capabilities.local_onnx ? 'secondary' : 'outline'">
+                ONNX ASR
+              </Badge>
+              <Badge :variant="store.info?.capabilities.local_ocr ? 'secondary' : 'outline'">
+                Local OCR
+              </Badge>
+              <Badge :variant="store.info?.capabilities.diarize ? 'secondary' : 'outline'">
+                Diarize
+              </Badge>
+            </div>
+          </div>
+
+          <div v-if="store.info?.data_dir" class="flex items-center justify-between gap-4 p-4">
+            <Label>{{ t('settings.dataDir') }}</Label>
+            <span class="max-w-96 truncate font-mono text-[11px] text-muted-foreground" :title="store.info.data_dir">
+              {{ store.info.data_dir }}
+            </span>
+          </div>
+
+          <div
+            v-if="store.info?.auth_required && !store.isDesktop"
+            class="flex items-center justify-between gap-4 p-4"
+          >
+            <Label>{{ t('settings.account') }}</Label>
+            <Button variant="outline" size="xs" class="text-destructive" @click="store.logout()">
+              <LogOut class="size-3.5" />
+              <span>{{ t('app.logout') }}</span>
+            </Button>
           </div>
         </Card>
       </div>

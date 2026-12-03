@@ -30,6 +30,7 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
   Dialog,
   Input,
   Label,
@@ -58,6 +59,40 @@ import type {
 const store = useSystemStore()
 const { t } = useI18n()
 const activeTab = ref<'llm' | 'asr' | 'ocr' | 'diarize'>('llm')
+
+// Destructive action confirmation state
+const confirmDialog = ref<{
+  open: boolean
+  title: string
+  description: string
+  onConfirm: (() => Promise<void>) | null
+}>({
+  open: false,
+  title: '',
+  description: '',
+  onConfirm: null,
+})
+const confirmingAction = ref(false)
+
+function askConfirm(description: string, onConfirm: () => Promise<void>) {
+  confirmDialog.value = {
+    open: true,
+    title: t('common.confirmDeleteTitle'),
+    description,
+    onConfirm,
+  }
+}
+
+async function runConfirmedAction() {
+  if (!confirmDialog.value.onConfirm) return
+  confirmingAction.value = true
+  try {
+    await confirmDialog.value.onConfirm()
+    confirmDialog.value.open = false
+  } finally {
+    confirmingAction.value = false
+  }
+}
 
 // =========================================================================
 // Tab 1: LLM Workbench (AstrBot Source -> Models two-tier architecture)
@@ -355,6 +390,7 @@ async function fetchAvailableModels() {
       api_style: sourceForm.value.api_style,
       base_url: sourceForm.value.base_url.trim(),
       api_key: sourceForm.value.api_key,
+      source_id: currentSourceKey.value || undefined,
     })
     availableModels.value = res.models
     store.notify(t('toast.fetchedModels', { n: res.models.length }), 'success')
@@ -363,6 +399,24 @@ async function fetchAvailableModels() {
   } finally {
     fetchingModels.value = false
   }
+}
+
+function requestDeleteCurrentSource() {
+  const id = selectedSourceId.value
+  if (!id) {
+    isNewSource.value = false
+    if (llmSourceIds.value.length > 0) selectLlmSource(llmSourceIds.value[0])
+    return
+  }
+  askConfirm(t('common.confirmDeleteProvider', { name: id }), deleteCurrentSource)
+}
+
+function requestRemoveAsr(name: string) {
+  askConfirm(t('common.confirmDeleteProject', { name }), () => removeAsr(name))
+}
+
+function requestDeleteModel(id: string) {
+  askConfirm(t('common.confirmDeleteModel', { id }), () => deleteModel(id))
 }
 
 async function deleteCurrentSource() {
@@ -750,7 +804,7 @@ watch(llmSourceIds, (ids) => {
                   variant="ghost"
                   size="icon-xs"
                   :title="t('models.deleteProvider')"
-                  @click="deleteCurrentSource"
+                  @click="requestDeleteCurrentSource"
                 >
                   <Trash2 class="size-3.5 text-destructive" />
                 </Button>
@@ -1103,7 +1157,7 @@ watch(llmSourceIds, (ids) => {
                   variant="ghost"
                   size="icon-xs"
                   class="ml-auto"
-                  @click="removeAsr(name)"
+                  @click="requestRemoveAsr(name)"
                 >
                   <Trash2 class="size-3.5 text-destructive" />
                 </Button>
@@ -1172,7 +1226,7 @@ watch(llmSourceIds, (ids) => {
                     <Download class="size-3.5" />
                     <span>{{ t('common.download') }}</span>
                   </Button>
-                  <Button v-else variant="outline" size="xs" class="text-destructive" @click="deleteModel(m.id)">
+                  <Button v-else variant="outline" size="xs" class="text-destructive" @click="requestDeleteModel(m.id)">
                     <Trash2 class="size-3.5" />
                     <span>{{ t('common.delete') }}</span>
                   </Button>
@@ -1348,7 +1402,7 @@ watch(llmSourceIds, (ids) => {
                     <Download class="size-3.5" />
                     <span>{{ t('common.download') }}</span>
                   </Button>
-                  <Button v-else variant="outline" size="xs" class="text-destructive" @click="deleteModel(m.id)">
+                  <Button v-else variant="outline" size="xs" class="text-destructive" @click="requestDeleteModel(m.id)">
                     <Trash2 class="size-3.5" />
                     <span>{{ t('common.delete') }}</span>
                   </Button>
@@ -1410,7 +1464,7 @@ watch(llmSourceIds, (ids) => {
                   <Download class="size-3.5" />
                   <span>{{ t('common.download') }}</span>
                 </Button>
-                <Button v-else variant="outline" size="xs" class="text-destructive" @click="deleteModel(m.id)">
+                <Button v-else variant="outline" size="xs" class="text-destructive" @click="requestDeleteModel(m.id)">
                   <Trash2 class="size-3.5" />
                   <span>{{ t('common.delete') }}</span>
                 </Button>
@@ -1558,5 +1612,13 @@ watch(llmSourceIds, (ids) => {
         <Button size="sm" @click="saveAsr">{{ t('common.save') }}</Button>
       </div>
     </Dialog>
+
+    <ConfirmDialog
+      v-model:open="confirmDialog.open"
+      :title="confirmDialog.title"
+      :description="confirmDialog.description"
+      :loading="confirmingAction"
+      @confirm="runConfirmedAction"
+    />
   </div>
 </template>

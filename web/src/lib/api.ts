@@ -83,6 +83,52 @@ export function appendAuthQuery(url: string): string {
   return `${url}${sep}token=${encodeURIComponent(sessionToken)}`
 }
 
+function uploadWithProgress<T>(
+  path: string,
+  form: FormData,
+  onProgress?: (pct: number) => void,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', path, true)
+    xhr.withCredentials = true
+    if (sessionToken) {
+      xhr.setRequestHeader('Authorization', `Bearer ${sessionToken}`)
+    }
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && onProgress) {
+        onProgress(Math.min(100, Math.round((ev.loaded / ev.total) * 100)))
+      }
+    }
+    xhr.onerror = () => reject(new ApiClientError(0, 'network_error', 'Network upload error'))
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (xhr.status === 204) {
+          resolve(undefined as T)
+          return
+        }
+        try {
+          resolve(JSON.parse(xhr.responseText) as T)
+        } catch {
+          reject(new ApiClientError(xhr.status, 'invalid_json', 'Invalid server response'))
+        }
+        return
+      }
+      let code = 'request_failed'
+      let message = `HTTP ${xhr.status}`
+      try {
+        const data = JSON.parse(xhr.responseText) as { error?: { code?: string; message?: string } }
+        if (data?.error?.code) code = data.error.code
+        if (data?.error?.message) message = data.error.message
+      } catch {
+        // ignore non-json error body
+      }
+      reject(new ApiClientError(xhr.status, code, message))
+    }
+    xhr.send(form)
+  })
+}
+
 export const api = {
   // System & Auth
   systemInfo: () => request<SystemInfo>('/api/system/info'),
@@ -120,7 +166,12 @@ export const api = {
       `/api/system/providers/llm-sources/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
     ),
-  probeLlmSourceModels: (payload: { api_style: ApiStyle; base_url: string; api_key: string }) =>
+  probeLlmSourceModels: (payload: {
+    api_style: ApiStyle
+    base_url: string
+    api_key: string
+    source_id?: string
+  }) =>
     request<{ models: string[] }>('/api/system/providers/llm-sources/probe-models', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -182,11 +233,8 @@ export const api = {
   listTranslateProjects: () => request<TranslateProjectSummary[]>('/api/translate/projects'),
   getTranslateProject: (id: string) =>
     request<TranslateProjectSummary>(`/api/translate/projects/${encodeURIComponent(id)}`),
-  uploadTranslateProject: (form: FormData) =>
-    request<TranslateProjectSummary>('/api/translate/projects/upload', {
-      method: 'POST',
-      body: form,
-    }),
+  uploadTranslateProject: (form: FormData, onProgress?: (pct: number) => void) =>
+    uploadWithProgress<TranslateProjectSummary>('/api/translate/projects/upload', form, onProgress),
   importTranslateLocalPath: (payload: {
     path: string
     name?: string
@@ -253,11 +301,8 @@ export const api = {
   listSubtitleProjects: () => request<SubtitleProjectSummary[]>('/api/subtitle/projects'),
   getSubtitleProject: (id: string) =>
     request<SubtitleProject>(`/api/subtitle/projects/${encodeURIComponent(id)}`),
-  uploadSubtitleProject: (form: FormData) =>
-    request<SubtitleProject>('/api/subtitle/projects/upload', {
-      method: 'POST',
-      body: form,
-    }),
+  uploadSubtitleProject: (form: FormData, onProgress?: (pct: number) => void) =>
+    uploadWithProgress<SubtitleProject>('/api/subtitle/projects/upload', form, onProgress),
   importSubtitleLocalPath: (path: string, name?: string) =>
     request<SubtitleProject>('/api/subtitle/projects/from-local-path', {
       method: 'POST',
@@ -330,11 +375,15 @@ export const api = {
 }
 
 type EventListener = (ev: ToolEventEnvelope) => void
+type StatusListener = (connected: boolean, reconnected: boolean) => void
 
 class SseHub {
   private es: EventSource | null = null
   private listeners = new Set<EventListener>()
+  private statusListeners = new Set<StatusListener>()
   private reconnectTimer: number | null = null
+  private attempt = 0
+  private hasConnectedOnce = false
 
   connect() {
     if (this.es) return
@@ -348,17 +397,26 @@ class SseHub {
         // ignore heartbeat/invalid
       }
     }
+    es.onopen = () => {
+      const wasReconnect = this.hasConnectedOnce && this.attempt > 0
+      this.hasConnectedOnce = true
+      this.attempt = 0
+      for (const fn of this.statusListeners) fn(true, wasReconnect)
+    }
     es.addEventListener('translate', handle)
     es.addEventListener('subtitle', handle)
     es.addEventListener('system', handle)
     es.onerror = () => {
       es.close()
       this.es = null
+      for (const fn of this.statusListeners) fn(false, false)
       if (this.reconnectTimer == null) {
+        const delayMs = Math.min(15_000, Math.round(1500 * Math.pow(2, this.attempt)))
+        this.attempt = Math.min(this.attempt + 1, 5)
         this.reconnectTimer = window.setTimeout(() => {
           this.reconnectTimer = null
           this.connect()
-        }, 3000)
+        }, delayMs)
       }
     }
     this.es = es
@@ -373,12 +431,20 @@ class SseHub {
       this.es.close()
       this.es = null
     }
+    this.attempt = 0
   }
 
   subscribe(fn: EventListener): () => void {
     this.listeners.add(fn)
     return () => {
       this.listeners.delete(fn)
+    }
+  }
+
+  onStatus(fn: StatusListener): () => void {
+    this.statusListeners.add(fn)
+    return () => {
+      this.statusListeners.delete(fn)
     }
   }
 }

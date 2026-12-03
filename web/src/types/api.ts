@@ -28,14 +28,20 @@ export interface SystemInfo {
   runtime_mode: RuntimeMode
   auth_required: boolean
   authenticated: boolean
+  ffmpeg_available: boolean
+  ffmpeg_version?: string | null
+  data_dir?: string | null
   capabilities: Capabilities
 }
+
+export type SubtitleOverlayMode = 'off' | 'source' | 'translation' | 'bilingual'
 
 export interface UiPreferences {
   theme: 'system' | 'light' | 'dark'
   locale: 'zh-CN' | 'en'
   last_tool: string
   sidebar_collapsed: boolean
+  translate_sidebar_collapsed: boolean
   default_llm_provider: string
   default_asr_provider: string
   default_local_asr_model: string
@@ -43,6 +49,9 @@ export interface UiPreferences {
   default_remote_ocr_provider: string
   subtitle_export_mode: SubtitleExportMode
   subtitle_export_format: SubtitleFormat
+  subtitle_overlay_mode: SubtitleOverlayMode
+  subtitle_overlay_x: number
+  subtitle_overlay_y: number
 }
 
 export interface LanguageItem {

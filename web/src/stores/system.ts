@@ -17,6 +17,7 @@ const DEFAULT_PREFS: UiPreferences = {
   locale: 'zh-CN',
   last_tool: 'home',
   sidebar_collapsed: false,
+  translate_sidebar_collapsed: false,
   default_llm_provider: '',
   default_asr_provider: '',
   default_local_asr_model: 'sense-voice',
@@ -24,6 +25,9 @@ const DEFAULT_PREFS: UiPreferences = {
   default_remote_ocr_provider: '',
   subtitle_export_mode: 'source_then_target',
   subtitle_export_format: 'srt',
+  subtitle_overlay_mode: 'bilingual',
+  subtitle_overlay_x: 0.5,
+  subtitle_overlay_y: 0.88,
 }
 
 export interface ModelDownloadProgress {
@@ -45,8 +49,10 @@ export const useSystemStore = defineStore('system', () => {
   const localOcrEnabled = ref(false)
   const modelDownloads = ref<Record<string, ModelDownloadProgress>>({})
   const toastMessage = ref<{ text: string; tone: 'info' | 'error' | 'success' } | null>(null)
+  const sseConnected = ref(true)
   let toastTimer: number | null = null
   let sseUnsub: (() => void) | null = null
+  let sseStatusUnsub: (() => void) | null = null
 
   const authenticated = computed(() => !info.value?.auth_required || !!info.value?.authenticated)
   const isDesktop = computed(() => info.value?.runtime_mode === 'desktop')
@@ -134,6 +140,14 @@ export const useSystemStore = defineStore('system', () => {
 
   function connectSse() {
     sseHub.connect()
+    if (!sseStatusUnsub) {
+      sseStatusUnsub = sseHub.onStatus((connected, reconnected) => {
+        sseConnected.value = connected
+        if (reconnected) {
+          void refreshModels()
+        }
+      })
+    }
     if (sseUnsub) return
     sseUnsub = sseHub.subscribe((ev) => {
       if (ev.topic === 'subtitle' && ev.kind === 'model_download') {
@@ -163,6 +177,16 @@ export const useSystemStore = defineStore('system', () => {
     setSessionToken(res.token)
     info.value = await api.systemInfo()
     await loadAuthedBootstrapData()
+  }
+
+  async function logout() {
+    try {
+      await api.logout()
+    } finally {
+      sseHub.disconnect()
+      setSessionToken(null)
+      info.value = await api.systemInfo()
+    }
   }
 
   async function savePreferences(patch: Partial<UiPreferences>) {
@@ -208,12 +232,14 @@ export const useSystemStore = defineStore('system', () => {
     localOcrEnabled,
     modelDownloads,
     toastMessage,
+    sseConnected,
     authenticated,
     isDesktop,
     visionLlmNames,
     notify,
     init,
     login,
+    logout,
     savePreferences,
     refreshProviders,
     refreshModels,
