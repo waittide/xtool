@@ -17,7 +17,7 @@ const DEFAULT_PREFS: UiPreferences = {
   last_tool: 'home',
   default_llm_provider: '',
   default_asr_provider: '',
-  default_local_asr_model: 'whisper-small',
+  default_local_asr_model: 'sense-voice',
   subtitle_export_mode: 'source_then_target',
   subtitle_export_format: 'srt',
 }

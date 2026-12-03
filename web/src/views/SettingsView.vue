@@ -1,6 +1,22 @@
 <script setup lang="ts">
 import { CheckCircle2, Cloud, Cpu, Download, Plus, RefreshCw, Trash2, X } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
+import {
+  Badge,
+  Button,
+  Card,
+  Input,
+  Label,
+  Progress,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from '@/components/ui'
 import { api } from '@/lib/api'
 import { useSystemStore } from '@/stores/system'
 import type { ApiStyle, AsrProviderConfig, LlmConfig } from '@/types/api'
@@ -18,6 +34,13 @@ const llmForm = ref<LlmConfig>({
   temperature: 0.3,
   top_p: null,
   top_k: null,
+})
+const llmTempStr = computed({
+  get: () => (llmForm.value.temperature != null ? String(llmForm.value.temperature) : ''),
+  set: (v: string) => {
+    const n = Number(v)
+    llmForm.value.temperature = v.trim() === '' || Number.isNaN(n) ? null : n
+  },
 })
 const fetchedLlmModels = ref<string[]>([])
 const loadingModels = ref(false)
@@ -71,6 +94,12 @@ const asrForm = ref<AsrProviderConfig>({
   api_key: '',
   model: 'whisper-1',
   prompt: '',
+})
+const asrPromptStr = computed({
+  get: () => asrForm.value.prompt ?? '',
+  set: (v: string) => {
+    asrForm.value.prompt = v || null
+  },
 })
 
 function editAsr(name: string, cfg: AsrProviderConfig) {
@@ -161,37 +190,23 @@ const apiStyles: Array<{ value: ApiStyle; label: string }> = [
 
 <template>
   <div class="flex flex-1 flex-col overflow-hidden">
-    <header class="flex items-center justify-between border-b border-slate-200 bg-white px-6 py-4 dark:border-slate-800 dark:bg-slate-900">
+    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-6 py-4">
       <div>
-        <h1 class="text-lg font-semibold">模型与服务配置</h1>
-        <p class="text-xs text-slate-500">所有配置持久化于服务端 config.toml，桌面重启或更换端口后自动保留</p>
+        <h1 class="text-lg font-semibold tracking-tight">模型与服务配置</h1>
+        <p class="text-xs text-muted-foreground">
+          所有配置持久化于服务端 config.toml，桌面重启或更换端口后自动保留
+        </p>
       </div>
-      <div class="flex rounded-lg bg-slate-100 p-1 text-xs font-medium dark:bg-slate-800">
-        <button
-          type="button"
-          class="rounded-md px-3 py-1.5 transition"
-          :class="activeTab === 'llm' ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-700 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-400'"
-          @click="activeTab = 'llm'"
-        >
-          LLM 翻译服务
-        </button>
-        <button
-          type="button"
-          class="rounded-md px-3 py-1.5 transition"
-          :class="activeTab === 'asr' ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-700 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-400'"
-          @click="activeTab = 'asr'"
-        >
-          云端 ASR 服务
-        </button>
-        <button
-          type="button"
-          class="rounded-md px-3 py-1.5 transition"
-          :class="activeTab === 'models' ? 'bg-white text-indigo-600 shadow-xs dark:bg-slate-700 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-400'"
-          @click="activeTab = 'models'"
-        >
-          本地离线模型 ({{ store.models.filter((m) => m.downloaded).length }}/{{ store.models.length }})
-        </button>
-      </div>
+
+      <Tabs :model-value="activeTab" @update:model-value="activeTab = $event as 'llm' | 'asr' | 'models'">
+        <TabsList>
+          <TabsTrigger value="llm">LLM 翻译服务</TabsTrigger>
+          <TabsTrigger value="asr">云端 ASR 服务</TabsTrigger>
+          <TabsTrigger value="models">
+            本地 ONNX 模型 ({{ store.models.filter((m) => m.downloaded).length }}/{{ store.models.length }})
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
     </header>
 
     <div class="flex-1 overflow-y-auto p-6">
@@ -199,241 +214,209 @@ const apiStyles: Array<{ value: ApiStyle; label: string }> = [
         <!-- LLM Providers -->
         <div v-if="activeTab === 'llm'" class="grid gap-6 lg:grid-cols-5">
           <div class="space-y-3 lg:col-span-2">
-            <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300">已配置 Provider</h2>
-            <div v-if="Object.keys(store.llmProviders).length === 0" class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-400 dark:border-slate-700">
-              尚未配置 LLM Provider，请在右侧添加
-            </div>
-            <div
-              v-for="(cfg, name) in store.llmProviders"
-              :key="name"
-              class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+            <h2 class="text-sm font-semibold">已配置 Provider</h2>
+            <Card
+              v-if="Object.keys(store.llmProviders).length === 0"
+              class="border-dashed p-6 text-center text-xs text-muted-foreground"
             >
+              尚未配置 LLM Provider，请在右侧添加
+            </Card>
+            <Card v-for="(cfg, name) in store.llmProviders" :key="name" class="p-4">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
                   <div class="flex items-center gap-2">
                     <span class="font-semibold">{{ name }}</span>
-                    <span class="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] uppercase text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                      {{ cfg.api_style }}
-                    </span>
+                    <Badge variant="secondary" class="text-[10px] uppercase">{{ cfg.api_style }}</Badge>
                   </div>
-                  <p class="mt-1 truncate text-xs text-slate-500">{{ cfg.model }}</p>
-                  <p class="truncate text-[11px] text-slate-400">{{ cfg.base_url }}</p>
+                  <p class="mt-1 truncate text-xs text-muted-foreground">{{ cfg.model }}</p>
+                  <p class="truncate text-[11px] text-muted-foreground/70">{{ cfg.base_url }}</p>
                 </div>
                 <div class="flex items-center gap-1">
-                  <button
-                    type="button"
-                    class="rounded-md px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950"
-                    @click="editLlm(String(name), cfg)"
-                  >
-                    编辑
-                  </button>
-                  <button
-                    type="button"
-                    class="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950"
-                    @click="removeLlm(String(name))"
-                  >
-                    <Trash2 class="h-3.5 w-3.5" />
-                  </button>
+                  <Button variant="ghost" size="xs" @click="editLlm(String(name), cfg)">编辑</Button>
+                  <Button variant="ghost" size="icon-xs" @click="removeLlm(String(name))">
+                    <Trash2 class="size-3.5 text-destructive" />
+                  </Button>
                 </div>
               </div>
-              <div class="mt-3 flex items-center gap-2">
-                <button
-                  type="button"
-                  :disabled="loadingModels"
-                  class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+              <div class="mt-3">
+                <Button
+                  variant="outline"
+                  size="xs"
+                  :loading="loadingModels"
                   @click="fetchModelsFor(String(name))"
                 >
-                  <RefreshCw class="h-3 w-3" :class="{ 'animate-spin': loadingModels }" />
+                  <RefreshCw v-if="!loadingModels" class="size-3" />
                   <span>拉取模型</span>
-                </button>
+                </Button>
               </div>
-            </div>
+            </Card>
           </div>
 
-          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-3 dark:border-slate-800 dark:bg-slate-900">
+          <Card class="p-5 lg:col-span-3">
             <h2 class="mb-4 flex items-center gap-2 text-sm font-semibold">
-              <Plus class="h-4 w-4 text-indigo-500" />
+              <Plus class="size-4" />
               <span>新增 / 编辑 LLM Provider</span>
             </h2>
-            <form class="space-y-3.5" @submit.prevent="saveLlm">
+            <form class="space-y-4" @submit.prevent="saveLlm">
               <div class="grid gap-3 sm:grid-cols-2">
-                <label class="block text-xs">
-                  <span class="mb-1 block font-medium text-slate-600 dark:text-slate-300">名称（唯一标识）</span>
-                  <input v-model="llmName" placeholder="例如 openai / claude / deepseek" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800" />
-                </label>
-                <label class="block text-xs">
-                  <span class="mb-1 block font-medium text-slate-600 dark:text-slate-300">API 协议风格</span>
-                  <select v-model="llmForm.api_style" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800">
-                    <option v-for="s in apiStyles" :key="s.value" :value="s.value">{{ s.label }}</option>
-                  </select>
-                </label>
+                <div class="space-y-1.5">
+                  <Label>名称（唯一标识）</Label>
+                  <Input v-model="llmName" placeholder="例如 openai / claude / deepseek" />
+                </div>
+                <div class="space-y-1.5">
+                  <Label>API 协议风格</Label>
+                  <Select
+                    :model-value="llmForm.api_style"
+                    @update:model-value="llmForm.api_style = $event as ApiStyle"
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="选择协议" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem v-for="s in apiStyles" :key="s.value" :value="s.value">
+                        {{ s.label }}
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
-              <label class="block text-xs">
-                <span class="mb-1 block font-medium text-slate-600 dark:text-slate-300">Base URL</span>
-                <input v-model="llmForm.base_url" placeholder="https://api.openai.com/v1" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800" />
-              </label>
-
-              <label class="block text-xs">
-                <span class="mb-1 block font-medium text-slate-600 dark:text-slate-300">API Key</span>
-                <input v-model="llmForm.api_key" type="password" placeholder="sk-..." class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800" />
-              </label>
-
-              <div class="grid gap-3 sm:grid-cols-2">
-                <label class="block text-xs">
-                  <span class="mb-1 block font-medium text-slate-600 dark:text-slate-300">模型 ID</span>
-                  <input v-model="llmForm.model" placeholder="gpt-4o-mini / claude-sonnet-4-5" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800" />
-                </label>
-                <label class="block text-xs">
-                  <span class="mb-1 block font-medium text-slate-600 dark:text-slate-300">Temperature（可选）</span>
-                  <input v-model.number="llmForm.temperature" type="number" step="0.1" min="0" max="2" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800" />
-                </label>
+              <div class="space-y-1.5">
+                <Label>Base URL</Label>
+                <Input v-model="llmForm.base_url" placeholder="https://api.openai.com/v1" />
               </div>
 
-              <div v-if="fetchedLlmModels.length > 0" class="rounded-lg bg-slate-50 p-3 dark:bg-slate-800/60">
-                <p class="mb-2 text-[11px] font-medium text-slate-500">点击填入可用模型：</p>
+              <div class="space-y-1.5">
+                <Label>API Key</Label>
+                <Input v-model="llmForm.api_key" type="password" placeholder="sk-..." />
+              </div>
+
+              <div class="grid gap-3 sm:grid-cols-2">
+                <div class="space-y-1.5">
+                  <Label>模型 ID</Label>
+                  <Input v-model="llmForm.model" placeholder="gpt-4o-mini / claude-sonnet-4-5" />
+                </div>
+                <div class="space-y-1.5">
+                  <Label>Temperature（可选）</Label>
+                  <Input v-model="llmTempStr" type="number" step="0.1" min="0" max="2" />
+                </div>
+              </div>
+
+              <div v-if="fetchedLlmModels.length > 0" class="rounded-lg bg-muted p-3">
+                <p class="mb-2 text-[11px] font-medium text-muted-foreground">点击填入可用模型：</p>
                 <div class="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
-                  <button
+                  <Button
                     v-for="m in fetchedLlmModels"
                     :key="m"
-                    type="button"
-                    class="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900"
+                    variant="outline"
+                    size="xs"
+                    class="h-6 px-2 text-[11px]"
                     @click="llmForm.model = m"
                   >
                     {{ m }}
-                  </button>
+                  </Button>
                 </div>
               </div>
 
-              <button type="submit" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">
-                保存 Provider
-              </button>
+              <Button type="submit">保存 Provider</Button>
             </form>
-          </div>
+          </Card>
         </div>
 
         <!-- Cloud ASR Providers -->
         <div v-else-if="activeTab === 'asr'" class="grid gap-6 lg:grid-cols-5">
           <div class="space-y-3 lg:col-span-2">
-            <h2 class="text-sm font-semibold text-slate-700 dark:text-slate-300">已配置云端 ASR</h2>
-            <div v-if="Object.keys(store.asrProviders).length === 0" class="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-400 dark:border-slate-700">
-              尚未配置云端 ASR（兼容 OpenAI Whisper / Groq / SiliconFlow 等 /audio/transcriptions 接口）
-            </div>
-            <div
-              v-for="(cfg, name) in store.asrProviders"
-              :key="name"
-              class="rounded-xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+            <h2 class="text-sm font-semibold">已配置云端 ASR</h2>
+            <Card
+              v-if="Object.keys(store.asrProviders).length === 0"
+              class="border-dashed p-6 text-center text-xs text-muted-foreground"
             >
+              尚未配置云端 ASR（兼容 OpenAI Whisper / Groq / SiliconFlow 等 /audio/transcriptions 接口）
+            </Card>
+            <Card v-for="(cfg, name) in store.asrProviders" :key="name" class="p-4">
               <div class="flex items-start justify-between">
                 <div class="min-w-0">
                   <div class="flex items-center gap-2">
-                    <Cloud class="h-4 w-4 text-emerald-500" />
+                    <Cloud class="size-4 text-muted-foreground" />
                     <span class="font-semibold">{{ name }}</span>
                   </div>
-                  <p class="mt-1 truncate text-xs text-slate-500">{{ cfg.model }}</p>
-                  <p class="truncate text-[11px] text-slate-400">{{ cfg.base_url }}</p>
+                  <p class="mt-1 truncate text-xs text-muted-foreground">{{ cfg.model }}</p>
+                  <p class="truncate text-[11px] text-muted-foreground/70">{{ cfg.base_url }}</p>
                 </div>
                 <div class="flex items-center gap-1">
-                  <button
-                    type="button"
-                    class="rounded-md px-2 py-1 text-xs text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400"
-                    @click="editAsr(String(name), cfg)"
-                  >
-                    编辑
-                  </button>
-                  <button
-                    type="button"
-                    class="rounded-md p-1 text-slate-400 hover:text-rose-600"
-                    @click="removeAsr(String(name))"
-                  >
-                    <Trash2 class="h-3.5 w-3.5" />
-                  </button>
+                  <Button variant="ghost" size="xs" @click="editAsr(String(name), cfg)">编辑</Button>
+                  <Button variant="ghost" size="icon-xs" @click="removeAsr(String(name))">
+                    <Trash2 class="size-3.5 text-destructive" />
+                  </Button>
                 </div>
               </div>
-              <button
-                type="button"
-                class="mt-3 rounded-md border border-slate-200 px-2.5 py-1 text-[11px] hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
-                @click="testAsr(String(name))"
-              >
-                测试连通性
-              </button>
-            </div>
+              <div class="mt-3">
+                <Button variant="outline" size="xs" @click="testAsr(String(name))">测试连通性</Button>
+              </div>
+            </Card>
           </div>
 
-          <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-3 dark:border-slate-800 dark:bg-slate-900">
+          <Card class="p-5 lg:col-span-3">
             <h2 class="mb-4 text-sm font-semibold">新增 / 编辑云端 ASR Provider</h2>
-            <form class="space-y-3.5" @submit.prevent="saveAsr">
-              <label class="block text-xs">
-                <span class="mb-1 block font-medium text-slate-600 dark:text-slate-300">名称</span>
-                <input v-model="asrName" placeholder="例如 openai-whisper / groq-whisper" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800" />
-              </label>
-              <label class="block text-xs">
-                <span class="mb-1 block font-medium text-slate-600 dark:text-slate-300">Base URL</span>
-                <input v-model="asrForm.base_url" placeholder="https://api.openai.com/v1" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800" />
-              </label>
-              <label class="block text-xs">
-                <span class="mb-1 block font-medium text-slate-600 dark:text-slate-300">API Key</span>
-                <input v-model="asrForm.api_key" type="password" placeholder="sk-..." class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800" />
-              </label>
-              <label class="block text-xs">
-                <span class="mb-1 block font-medium text-slate-600 dark:text-slate-300">模型 ID</span>
-                <input v-model="asrForm.model" placeholder="whisper-1 / whisper-large-v3-turbo" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800" />
-              </label>
-              <label class="block text-xs">
-                <span class="mb-1 block font-medium text-slate-600 dark:text-slate-300">默认提示词（可选）</span>
-                <input v-model="asrForm.prompt" placeholder="专有名词、标点风格提示" class="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-800" />
-              </label>
-              <button type="submit" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500">
-                保存 ASR Provider
-              </button>
+            <form class="space-y-4" @submit.prevent="saveAsr">
+              <div class="space-y-1.5">
+                <Label>名称</Label>
+                <Input v-model="asrName" placeholder="例如 openai-whisper / groq-whisper" />
+              </div>
+              <div class="space-y-1.5">
+                <Label>Base URL</Label>
+                <Input v-model="asrForm.base_url" placeholder="https://api.openai.com/v1" />
+              </div>
+              <div class="space-y-1.5">
+                <Label>API Key</Label>
+                <Input v-model="asrForm.api_key" type="password" placeholder="sk-..." />
+              </div>
+              <div class="space-y-1.5">
+                <Label>模型 ID</Label>
+                <Input v-model="asrForm.model" placeholder="whisper-1 / whisper-large-v3-turbo" />
+              </div>
+              <div class="space-y-1.5">
+                <Label>默认提示词（可选）</Label>
+                <Input v-model="asrPromptStr" placeholder="专有名词、标点风格提示" />
+              </div>
+              <Button type="submit">保存 ASR Provider</Button>
             </form>
-          </div>
+          </Card>
         </div>
 
-        <!-- Local ASR & Diarize Models -->
+        <!-- Local ONNX Models -->
         <div v-else class="space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <Card class="flex flex-wrap items-center justify-between gap-3 p-4">
             <div class="flex items-center gap-2.5 text-sm">
-              <Cpu class="h-5 w-5 text-indigo-500" />
+              <Cpu class="size-5 text-muted-foreground" />
               <div>
-                <p class="font-medium">本地模型目录（来自统一 models.json 清单）</p>
-                <p class="text-xs text-slate-500">
-                  <template v-if="store.localAsrEnabled">
-                    当前二进制已开启本地离线推理（Whisper / ONNX 多引擎 / 说话人分离）
-                  </template>
-                  <template v-else>
-                    当前为轻量服务端编译，可提前缓存模型；启用本地推理需使用 <code>--features local-asr</code> 编译（需 cmake）
-                  </template>
+                <p class="font-medium">纯 Rust 本地 ONNX 模型目录（零 cmake 依赖）</p>
+                <p class="text-xs text-muted-foreground">
+                  支持 SenseVoice（中英日韩粤）、Parakeet / Orukeet、Canary、Moonshine、OmniASR 及 Sortformer/Pyannote 说话人分离
                 </p>
               </div>
             </div>
-            <input
+            <Input
               v-model="modelFilter"
-              placeholder="搜索模型名或引擎 (whisper / parakeet / sensevoice...)"
-              class="w-72 rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+              placeholder="搜索模型名或引擎 (sense-voice / parakeet...)"
+              class="h-8 w-72 text-xs"
             />
-          </div>
+          </Card>
 
           <div class="grid gap-3 md:grid-cols-2">
-            <div
-              v-for="m in filteredModels"
-              :key="m.id"
-              class="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900"
-            >
+            <Card v-for="m in filteredModels" :key="m.id" class="flex flex-col justify-between p-4">
               <div>
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center gap-2">
                     <span class="font-semibold">{{ m.id }}</span>
-                    <span class="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium uppercase text-indigo-600 dark:bg-indigo-950 dark:text-indigo-300">
-                      {{ m.engine }}
-                    </span>
+                    <Badge variant="secondary" class="text-[10px] uppercase">{{ m.engine }}</Badge>
                   </div>
-                  <span v-if="m.downloaded" class="inline-flex items-center gap-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 class="h-3.5 w-3.5" />
+                  <Badge v-if="m.downloaded" variant="success" class="gap-1">
+                    <CheckCircle2 class="size-3" />
                     已缓存 ({{ formatBytes(m.disk_bytes) }})
-                  </span>
+                  </Badge>
                 </div>
-                <div class="mt-2 flex flex-wrap gap-3 text-[11px] text-slate-500">
+                <div class="mt-2 flex flex-wrap gap-3 text-[11px] text-muted-foreground">
                   <span v-if="m.size_label">大小: {{ m.size_label }}</span>
                   <span v-if="m.ram_mb">内存需求: {{ m.ram_mb }} MB</span>
                   <span v-if="m.accuracy">准确度: {{ m.accuracy }}/5</span>
@@ -444,41 +427,26 @@ const apiStyles: Array<{ value: ApiStyle; label: string }> = [
               <div class="mt-3">
                 <div v-if="store.modelDownloads[m.id]?.status === 'downloading'" class="space-y-1.5">
                   <div class="flex items-center justify-between text-xs">
-                    <span class="text-indigo-600">下载中 {{ store.modelDownloads[m.id].progress }}%</span>
-                    <button type="button" class="inline-flex items-center gap-1 text-rose-500 hover:underline" @click="cancelDownload(m.id)">
-                      <X class="h-3 w-3" /> 取消
-                    </button>
+                    <span class="text-muted-foreground">下载中 {{ store.modelDownloads[m.id].progress }}%</span>
+                    <Button variant="ghost" size="xs" class="h-6 text-destructive" @click="cancelDownload(m.id)">
+                      <X class="size-3" /> 取消
+                    </Button>
                   </div>
-                  <div class="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
-                    <div
-                      class="h-full bg-indigo-600 transition-all"
-                      :style="{ width: `${store.modelDownloads[m.id].progress}%` }"
-                    />
-                  </div>
+                  <Progress :model-value="store.modelDownloads[m.id].progress" />
                 </div>
 
                 <div v-else class="flex items-center gap-2">
-                  <button
-                    v-if="!m.downloaded"
-                    type="button"
-                    class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
-                    @click="downloadModel(m.id)"
-                  >
-                    <Download class="h-3.5 w-3.5" />
+                  <Button v-if="!m.downloaded" size="xs" @click="downloadModel(m.id)">
+                    <Download class="size-3.5" />
                     <span>下载模型</span>
-                  </button>
-                  <button
-                    v-else
-                    type="button"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950"
-                    @click="deleteModel(m.id)"
-                  >
-                    <Trash2 class="h-3.5 w-3.5" />
+                  </Button>
+                  <Button v-else variant="outline" size="xs" class="text-destructive" @click="deleteModel(m.id)">
+                    <Trash2 class="size-3.5" />
                     <span>删除缓存</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
-            </div>
+            </Card>
           </div>
         </div>
       </div>

@@ -2,6 +2,7 @@
 import { Download } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui'
 import { useSystemStore } from '@/stores/system'
 import type { SubtitleExportMode, SubtitleFormat } from '@/types/api'
 
@@ -28,14 +29,12 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
   { value: 'target_then_source', label: t('exportMode.target_then_source') },
 ])
 
-function onFormatChange(e: Event) {
-  const val = (e.target as HTMLSelectElement).value as SubtitleFormat
-  void store.savePreferences({ subtitle_export_format: val })
+function onFormatChange(val: string) {
+  void store.savePreferences({ subtitle_export_format: val as SubtitleFormat })
 }
 
-function onModeChange(e: Event) {
-  const val = (e.target as HTMLSelectElement).value as SubtitleExportMode
-  void store.savePreferences({ subtitle_export_mode: val })
+function onModeChange(val: string) {
+  void store.savePreferences({ subtitle_export_mode: val as SubtitleExportMode })
 }
 
 function triggerExport() {
@@ -53,31 +52,38 @@ function triggerExport() {
 
 <template>
   <div class="flex flex-wrap items-center gap-2">
-    <select
+    <Select
       v-if="!isTextOnly"
-      :value="store.preferences.subtitle_export_format"
-      class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-      @change="onFormatChange"
+      :model-value="store.preferences.subtitle_export_format"
+      @update:model-value="onFormatChange"
     >
-      <option v-for="f in formats" :key="f.value" :value="f.value">{{ f.label }}</option>
-    </select>
+      <SelectTrigger size="sm" class="w-32">
+        <SelectValue placeholder="格式" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem v-for="f in formats" :key="f.value" :value="f.value">
+          {{ f.label }}
+        </SelectItem>
+      </SelectContent>
+    </Select>
 
-    <select
-      :value="store.preferences.subtitle_export_mode"
-      class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-      @change="onModeChange"
+    <Select
+      :model-value="store.preferences.subtitle_export_mode"
+      @update:model-value="onModeChange"
     >
-      <option v-for="m in modes" :key="m.value" :value="m.value">{{ m.label }}</option>
-    </select>
+      <SelectTrigger size="sm" class="w-52">
+        <SelectValue placeholder="导出内容" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem v-for="m in modes" :key="m.value" :value="m.value">
+          {{ m.label }}
+        </SelectItem>
+      </SelectContent>
+    </Select>
 
-    <button
-      type="button"
-      :disabled="disabled"
-      class="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white shadow-xs hover:bg-emerald-500 disabled:opacity-50"
-      @click="triggerExport"
-    >
-      <Download class="h-3.5 w-3.5" />
+    <Button size="sm" variant="default" :disabled="disabled" @click="triggerExport">
+      <Download class="size-3.5" />
       <span>{{ t('common.export') }}</span>
-    </button>
+    </Button>
   </div>
 </template>
