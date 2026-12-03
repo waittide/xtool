@@ -31,13 +31,15 @@ pub enum ApiStyle {
     Completion,
 }
 
-/// LLM provider configuration.
+/// LLM provider configuration (a concrete enabled model instance).
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct LlmConfig {
     pub api_style: ApiStyle,
     pub base_url: String,
     pub api_key: String,
     pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_id: Option<String>,
     #[serde(default)]
     pub temperature: Option<f64>,
     #[serde(default)]

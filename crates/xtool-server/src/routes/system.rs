@@ -9,10 +9,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use xtool_core::config::{AsrProviderConfig, UiPreferences};
+use xtool_core::config::{AsrProviderConfig, LlmSourceConfig, UiPreferences};
 use xtool_core::http::{ApiError, ApiResult};
 use xtool_core::language::Language;
-use xtool_core::llm::{LlmClient, LlmConfig};
+use xtool_core::llm::{ApiStyle, LlmClient, LlmConfig};
 
 use crate::static_files::BUILD_ID;
 use crate::{AppState, RuntimeMode};
@@ -31,7 +31,19 @@ pub fn protected_router() -> Router<AppState> {
         .route("/languages", get(list_languages))
         .route("/events", get(events_sse))
         .route("/preferences", get(get_preferences).put(update_preferences))
+        .route("/providers/llm-sources", get(list_llm_sources))
+        .route(
+            "/providers/llm-sources/probe-models",
+            post(probe_llm_source_models),
+        )
+        .route(
+            "/providers/llm-sources/{id}",
+            put(upsert_llm_source).delete(delete_llm_source),
+        )
         .route("/providers/llm", get(list_llm_providers))
+        .route("/providers/llm/instance", post(upsert_llm_instance))
+        .route("/providers/llm/instance/delete", post(delete_llm_instance))
+        .route("/providers/llm/test", post(test_llm_instance))
         .route(
             "/providers/llm/{name}",
             put(upsert_llm_provider).delete(delete_llm_provider),
@@ -220,6 +232,201 @@ async fn update_preferences(
         cfg.preferences.clone()
     };
     Ok(Json(updated))
+}
+
+async fn list_llm_sources(
+    State(state): State<AppState>,
+) -> Json<BTreeMap<String, LlmSourceConfig>> {
+    Json(state.config.read().llm_sources.clone())
+}
+
+#[derive(Serialize)]
+struct LlmSnapshotResponse {
+    sources: BTreeMap<String, LlmSourceConfig>,
+    providers: BTreeMap<String, LlmConfig>,
+}
+
+async fn upsert_llm_source(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(source): Json<LlmSourceConfig>,
+) -> ApiResult<Json<LlmSnapshotResponse>> {
+    let key = id.trim().to_string();
+    if key.is_empty() {
+        return Err(ApiError::bad_request("source id cannot be empty"));
+    }
+    if source.base_url.trim().is_empty() {
+        return Err(ApiError::bad_request("base_url is required"));
+    }
+    let snapshot = {
+        let mut cfg = state.config.write();
+        cfg.llm_sources.insert(key.clone(), source.clone());
+        // Keep child model instances synchronized with source connection settings
+        for inst in cfg.llm_providers.values_mut() {
+            if inst.source_id.as_deref() == Some(key.as_str()) {
+                inst.api_style = source.api_style;
+                inst.base_url = source.base_url.clone();
+                inst.api_key = source.api_key.clone();
+                if inst.temperature.is_none() {
+                    inst.temperature = source.temperature;
+                }
+            }
+        }
+        cfg.save(&state.config_path)
+            .map_err(|e| ApiError::internal(format!("failed to save config: {e}")))?;
+        LlmSnapshotResponse {
+            sources: cfg.llm_sources.clone(),
+            providers: cfg.llm_providers.clone(),
+        }
+    };
+    Ok(Json(snapshot))
+}
+
+async fn delete_llm_source(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<LlmSnapshotResponse>> {
+    let key = id.trim().to_string();
+    let snapshot = {
+        let mut cfg = state.config.write();
+        cfg.llm_sources.remove(&key);
+        cfg.llm_providers
+            .retain(|k, v| v.source_id.as_deref() != Some(key.as_str()) && k != &key);
+        cfg.save(&state.config_path)
+            .map_err(|e| ApiError::internal(format!("failed to save config: {e}")))?;
+        LlmSnapshotResponse {
+            sources: cfg.llm_sources.clone(),
+            providers: cfg.llm_providers.clone(),
+        }
+    };
+    Ok(Json(snapshot))
+}
+
+#[derive(Deserialize)]
+struct ProbeLlmModelsRequest {
+    api_style: ApiStyle,
+    base_url: String,
+    api_key: String,
+}
+
+async fn probe_llm_source_models(
+    Json(req): Json<ProbeLlmModelsRequest>,
+) -> ApiResult<Json<ModelsListResponse>> {
+    if req.base_url.trim().is_empty() {
+        return Err(ApiError::bad_request("base_url is required"));
+    }
+    let client = LlmClient::new(LlmConfig {
+        api_style: req.api_style,
+        base_url: req.base_url,
+        api_key: req.api_key,
+        model: String::new(),
+        source_id: None,
+        temperature: None,
+        top_p: None,
+        top_k: None,
+    });
+    let mut models = client
+        .models()
+        .await
+        .map_err(|e| ApiError::bad_request(format!("获取模型列表失败: {e}")))?;
+    models.sort();
+    models.dedup();
+    Ok(Json(ModelsListResponse { models }))
+}
+
+#[derive(Deserialize)]
+struct UpsertLlmInstanceRequest {
+    id: String,
+    config: LlmConfig,
+}
+
+async fn upsert_llm_instance(
+    State(state): State<AppState>,
+    Json(req): Json<UpsertLlmInstanceRequest>,
+) -> ApiResult<Json<BTreeMap<String, LlmConfig>>> {
+    let key = req.id.trim().to_string();
+    if key.is_empty() {
+        return Err(ApiError::bad_request("instance id cannot be empty"));
+    }
+    if req.config.base_url.trim().is_empty() || req.config.model.trim().is_empty() {
+        return Err(ApiError::bad_request("base_url and model are required"));
+    }
+    let snapshot = {
+        let mut cfg = state.config.write();
+        cfg.llm_providers.insert(key, req.config);
+        cfg.save(&state.config_path)
+            .map_err(|e| ApiError::internal(format!("failed to save config: {e}")))?;
+        cfg.llm_providers.clone()
+    };
+    Ok(Json(snapshot))
+}
+
+#[derive(Deserialize)]
+struct DeleteLlmInstanceRequest {
+    id: String,
+}
+
+async fn delete_llm_instance(
+    State(state): State<AppState>,
+    Json(req): Json<DeleteLlmInstanceRequest>,
+) -> ApiResult<Json<BTreeMap<String, LlmConfig>>> {
+    let snapshot = {
+        let mut cfg = state.config.write();
+        cfg.llm_providers.remove(req.id.trim());
+        cfg.save(&state.config_path)
+            .map_err(|e| ApiError::internal(format!("failed to save config: {e}")))?;
+        cfg.llm_providers.clone()
+    };
+    Ok(Json(snapshot))
+}
+
+#[derive(Deserialize)]
+struct TestLlmInstanceRequest {
+    id: String,
+}
+
+#[derive(Serialize)]
+struct TestLlmResponse {
+    ok: bool,
+    latency_ms: u64,
+    detail: String,
+}
+
+async fn test_llm_instance(
+    State(state): State<AppState>,
+    Json(req): Json<TestLlmInstanceRequest>,
+) -> ApiResult<Json<TestLlmResponse>> {
+    let provider = state
+        .config
+        .read()
+        .llm_providers
+        .get(req.id.trim())
+        .cloned()
+        .ok_or_else(|| ApiError::not_found(format!("LLM model '{}' not found", req.id)))?;
+
+    let started = std::time::Instant::now();
+    let client = LlmClient::new(provider);
+    let sample = BTreeMap::from([(1u64, "Hello".to_string())]);
+    match client
+        .translate(
+            Language::En,
+            Language::ZhHans,
+            sample,
+            Some(std::time::Duration::from_secs(20)),
+        )
+        .await
+    {
+        Ok(_) => Ok(Json(TestLlmResponse {
+            ok: true,
+            latency_ms: started.elapsed().as_millis() as u64,
+            detail: format!("连接正常 ({} ms)", started.elapsed().as_millis()),
+        })),
+        Err(err) => Ok(Json(TestLlmResponse {
+            ok: false,
+            latency_ms: started.elapsed().as_millis() as u64,
+            detail: err.to_string(),
+        })),
+    }
 }
 
 async fn list_llm_providers(State(state): State<AppState>) -> Json<BTreeMap<String, LlmConfig>> {

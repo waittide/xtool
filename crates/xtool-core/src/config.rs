@@ -9,8 +9,22 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::llm::LlmConfig;
+use crate::llm::{ApiStyle, LlmConfig};
 use crate::persist::atomic_write;
+
+/// Reusable LLM connection source (AstrBot-style provider source template).
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct LlmSourceConfig {
+    pub api_style: ApiStyle,
+    pub base_url: String,
+    pub api_key: String,
+    #[serde(default)]
+    pub temperature: Option<f64>,
+    #[serde(default)]
+    pub top_p: Option<f64>,
+    #[serde(default)]
+    pub top_k: Option<u16>,
+}
 
 /// OpenAI-compatible Cloud ASR provider configuration.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
@@ -63,6 +77,7 @@ impl Default for UiPreferences {
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct AppConfig {
+    pub llm_sources: BTreeMap<String, LlmSourceConfig>,
     pub llm_providers: BTreeMap<String, LlmConfig>,
     pub asr_providers: BTreeMap<String, AsrProviderConfig>,
     pub preferences: UiPreferences,
@@ -130,6 +145,7 @@ mod tests {
                 base_url: "https://api.openai.com/v1".into(),
                 api_key: "sk-test".into(),
                 model: "gpt-4o-mini".into(),
+                source_id: None,
                 temperature: Some(0.2),
                 top_p: None,
                 top_k: None,
