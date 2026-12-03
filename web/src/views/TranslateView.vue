@@ -323,7 +323,7 @@ function badgeVariantFor(
 
       <div class="flex-1 space-y-2 overflow-y-auto p-2.5">
         <div v-if="projects.length === 0" class="p-6 text-center text-xs text-muted-foreground">
-          暂无翻译工程，点击右上角「新建」上传 TXT / SRT / VTT / ASS 文件
+          暂无工程
         </div>
         <Card
           v-for="p in projects"
@@ -456,7 +456,7 @@ function badgeVariantFor(
                 <th class="w-24 px-3 py-2.5 font-medium">行 / 时间</th>
                 <th class="w-24 px-3 py-2.5 font-medium">状态</th>
                 <th class="w-5/12 px-3 py-2.5 font-medium">原文</th>
-                <th class="w-5/12 px-3 py-2.5 font-medium">译文（点击可校对）</th>
+                <th class="w-5/12 px-3 py-2.5 font-medium">译文</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-border">
@@ -492,7 +492,7 @@ function badgeVariantFor(
                   >
                     <span v-if="item.target">{{ item.target }}</span>
                     <span v-else-if="item.reason" class="text-destructive">错误: {{ item.reason }}</span>
-                    <span v-else class="italic text-muted-foreground">等待翻译 / 点击手动输入</span>
+                    <span v-else class="italic text-muted-foreground">—</span>
                   </div>
                 </td>
               </tr>
@@ -527,15 +527,15 @@ function badgeVariantFor(
 
     <section v-else class="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
       <FileText class="size-10 opacity-40" />
-      <p class="text-sm">选择左侧工程或新建一个翻译工程</p>
+      <p class="text-sm">选择或新建工程</p>
     </section>
 
     <!-- New Project Dialog -->
-    <Dialog v-model:open="showNewDialog" title="新建翻译工程" description="支持上传 TXT 文本或 SRT / VTT / ASS 字幕文件">
+    <Dialog v-model:open="showNewDialog" title="新建翻译工程">
       <div class="space-y-4">
         <div class="space-y-1.5">
-          <Label>工程名称（留空自动取文件名）</Label>
-          <Input v-model="newName" placeholder="例如 episode-01" />
+          <Label>名称</Label>
+          <Input v-model="newName" placeholder="留空自动取文件名" />
         </div>
 
         <div class="grid grid-cols-2 gap-3">

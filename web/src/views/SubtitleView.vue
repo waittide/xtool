@@ -389,7 +389,7 @@ async function removeProject(id: string) {
 
       <div class="flex-1 space-y-2 overflow-y-auto p-2.5">
         <div v-if="projects.length === 0" class="p-6 text-center text-xs text-muted-foreground">
-          上传音频/视频开始 AI 转写，或直接导入 SRT / VTT / ASS 字幕文件
+          暂无项目
         </div>
         <Card
           v-for="p in projects"
@@ -591,16 +591,16 @@ async function removeProject(id: string) {
         <!-- Segments Editor -->
         <Card class="flex min-h-0 flex-1 flex-col overflow-hidden">
           <div class="flex items-center justify-between border-b border-border px-4 py-2.5 text-xs">
-            <span class="font-medium text-muted-foreground">字幕列表（点击时间轴跳转播放，支持原文/译文行内编辑）</span>
+            <span class="font-medium text-muted-foreground">字幕</span>
             <Button variant="outline" size="xs" @click="addCue">
               <Plus class="size-3" />
-              <span>新增一条</span>
+              <span>新增</span>
             </Button>
           </div>
 
           <div class="flex-1 divide-y divide-border overflow-y-auto">
             <div v-if="current.segments.length === 0" class="p-10 text-center text-xs text-muted-foreground">
-              尚未生成字幕，请在上方选择本地 ONNX 或云端引擎后点击「开始转写」
+              暂无字幕
             </div>
 
             <div
@@ -660,7 +660,7 @@ async function removeProject(id: string) {
                 <Textarea
                   :model-value="seg.translation ?? ''"
                   rows="2"
-                  placeholder="译文（可手动填写或从翻译工作台同步）..."
+                  placeholder="译文"
                   class="min-h-14 text-xs"
                   @update:model-value="seg.translation = $event || null; dirty = true"
                 />
@@ -673,15 +673,11 @@ async function removeProject(id: string) {
 
     <section v-else class="flex flex-1 flex-col items-center justify-center gap-3 text-muted-foreground">
       <Captions class="size-10 opacity-40" />
-      <p class="text-sm">上传音视频或字幕文件开始处理</p>
+      <p class="text-sm">选择或上传项目</p>
     </section>
 
     <!-- Send to Translate Dialog -->
-    <Dialog
-      v-model:open="showSendDialog"
-      title="发送字幕到翻译工作台"
-      description="保留时间轴与说话人标签，创建一个可并发 LLM 翻译的字幕工程"
-    >
+    <Dialog v-model:open="showSendDialog" title="发送到翻译">
       <div class="space-y-4">
         <div class="space-y-1.5">
           <Label>目标语言</Label>
