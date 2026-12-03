@@ -18,6 +18,7 @@ const DEFAULT_PREFS: UiPreferences = {
   default_llm_provider: '',
   default_asr_provider: '',
   default_local_asr_model: 'sense-voice',
+  default_local_ocr_model: 'ocr-chinese',
   subtitle_export_mode: 'source_then_target',
   subtitle_export_format: 'srt',
 }
@@ -37,6 +38,7 @@ export const useSystemStore = defineStore('system', () => {
   const asrProviders = ref<Record<string, AsrProviderConfig>>({})
   const models = ref<ModelInfoView[]>([])
   const localAsrEnabled = ref(false)
+  const localOcrEnabled = ref(false)
   const modelDownloads = ref<Record<string, ModelDownloadProgress>>({})
   const toastMessage = ref<{ text: string; tone: 'info' | 'error' | 'success' } | null>(null)
   let toastTimer: number | null = null
@@ -112,6 +114,7 @@ export const useSystemStore = defineStore('system', () => {
     asrProviders.value = asrs
     models.value = modelRes.models
     localAsrEnabled.value = modelRes.local_asr_enabled
+    localOcrEnabled.value = modelRes.local_ocr_enabled
 
     applyTheme(prefs.theme)
     applyLocale(prefs.locale)
@@ -173,6 +176,7 @@ export const useSystemStore = defineStore('system', () => {
     const res = await api.listModels()
     models.value = res.models
     localAsrEnabled.value = res.local_asr_enabled
+    localOcrEnabled.value = res.local_ocr_enabled
   }
 
   return {
@@ -184,6 +188,7 @@ export const useSystemStore = defineStore('system', () => {
     asrProviders,
     models,
     localAsrEnabled,
+    localOcrEnabled,
     modelDownloads,
     toastMessage,
     authenticated,

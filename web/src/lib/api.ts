@@ -1,8 +1,10 @@
 import type {
   AsrProviderConfig,
+  ExtractTrackRequest,
   LanguageItem,
   LlmConfig,
   ModelsListResponse,
+  OcrParams,
   SubtitleExportMode,
   SubtitleFormat,
   SubtitleProject,
@@ -228,6 +230,16 @@ export const api = {
     request<void>(`/api/subtitle/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   subtitleMediaUrl: (id: string) =>
     appendAuthQuery(`/api/subtitle/projects/${encodeURIComponent(id)}/media`),
+  extractSubtitleTrack: (id: string, req: ExtractTrackRequest) =>
+    request<SubtitleProject>(`/api/subtitle/projects/${encodeURIComponent(id)}/extract-track`, {
+      method: 'POST',
+      body: JSON.stringify(req),
+    }),
+  startSubtitleOcr: (id: string, params: OcrParams) =>
+    request<SubtitleProjectSummary>(`/api/subtitle/projects/${encodeURIComponent(id)}/ocr`, {
+      method: 'POST',
+      body: JSON.stringify(params),
+    }),
   startTranscribe: (id: string, params: TranscribeParams) =>
     request<SubtitleProjectSummary>(`/api/subtitle/projects/${encodeURIComponent(id)}/transcribe`, {
       method: 'POST',

@@ -141,13 +141,29 @@ async function testAsr(name: string) {
 
 // ---- Local ONNX Models ----
 const modelFilter = ref('')
+const modelCategory = ref<'all' | 'asr' | 'ocr' | 'diarize'>('all')
 const filteredModels = computed(() => {
   const q = modelFilter.value.trim().toLowerCase()
-  if (!q) return store.models
-  return store.models.filter(
-    (m) => m.id.toLowerCase().includes(q) || m.engine.toLowerCase().includes(q),
-  )
+  return store.models.filter((m) => {
+    if (modelCategory.value !== 'all' && m.category !== modelCategory.value) return false
+    if (!q) return true
+    return (
+      m.id.toLowerCase().includes(q) ||
+      m.engine.toLowerCase().includes(q) ||
+      m.category.toLowerCase().includes(q)
+    )
+  })
 })
+
+function formatLanguages(langSupport: unknown): string {
+  if (!langSupport || typeof langSupport !== 'object') return ''
+  const obj = langSupport as { kind?: string; languages?: string[] }
+  if (obj.kind === 'multilingual') return '多语言'
+  if (Array.isArray(obj.languages) && obj.languages.length > 0) {
+    return obj.languages.slice(0, 6).join(', ') + (obj.languages.length > 6 ? '…' : '')
+  }
+  return ''
+}
 
 async function downloadModel(id: string) {
   try {
@@ -371,11 +387,29 @@ const apiStyles: Array<{ value: ApiStyle; label: string }> = [
 
         <!-- Local Models -->
         <div v-else class="space-y-4">
-          <div class="flex justify-end">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <Tabs
+              :model-value="modelCategory"
+              @update:model-value="modelCategory = $event as 'all' | 'asr' | 'ocr' | 'diarize'"
+            >
+              <TabsList>
+                <TabsTrigger value="all">全部 ({{ store.models.length }})</TabsTrigger>
+                <TabsTrigger value="asr">
+                  语音 ({{ store.models.filter((m) => m.category === 'asr').length }})
+                </TabsTrigger>
+                <TabsTrigger value="ocr">
+                  OCR ({{ store.models.filter((m) => m.category === 'ocr').length }})
+                </TabsTrigger>
+                <TabsTrigger value="diarize">
+                  说话人 ({{ store.models.filter((m) => m.category === 'diarize').length }})
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
             <Input
               v-model="modelFilter"
               placeholder="搜索模型..."
-              class="h-8 w-64 text-xs"
+              class="h-8 w-60 text-xs"
             />
           </div>
 
@@ -383,9 +417,12 @@ const apiStyles: Array<{ value: ApiStyle; label: string }> = [
             <Card v-for="m in filteredModels" :key="m.id" class="flex flex-col justify-between p-4">
               <div>
                 <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
                     <span class="text-sm font-semibold">{{ m.id }}</span>
                     <Badge variant="secondary" class="text-[10px] uppercase">{{ m.engine }}</Badge>
+                    <Badge v-if="m.category === 'ocr' && m.role" variant="outline" class="text-[10px] uppercase">
+                      {{ m.role === 'det' ? '检测' : '识别' }}
+                    </Badge>
                   </div>
                   <Badge v-if="m.downloaded" variant="success" class="gap-1">
                     <CheckCircle2 class="size-3" />
@@ -397,6 +434,7 @@ const apiStyles: Array<{ value: ApiStyle; label: string }> = [
                   <span v-if="m.ram_mb">RAM {{ m.ram_mb }}MB</span>
                   <span v-if="m.accuracy">准确 {{ m.accuracy }}/5</span>
                   <span v-if="m.speed">速度 {{ m.speed }}/5</span>
+                  <span v-if="formatLanguages(m.language_support)">{{ formatLanguages(m.language_support) }}</span>
                 </div>
               </div>
 

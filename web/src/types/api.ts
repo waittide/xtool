@@ -16,6 +16,8 @@ export interface Capabilities {
   remote_asr: boolean
   local_onnx: boolean
   local_whisper: boolean
+  local_ocr: boolean
+  remote_ocr: boolean
   diarize: boolean
   desktop_native_fs: boolean
 }
@@ -36,6 +38,7 @@ export interface UiPreferences {
   default_llm_provider: string
   default_asr_provider: string
   default_local_asr_model: string
+  default_local_ocr_model: string
   subtitle_export_mode: SubtitleExportMode
   subtitle_export_format: SubtitleFormat
 }
@@ -135,6 +138,22 @@ export type TranscribeJobStatus =
   | 'failed'
   | 'cancelled'
 
+export type SubtitleTrackKind = 'text' | 'bitmap'
+export type SubtitleWriteTarget = 'source' | 'translation'
+export type OcrMode = 'bitmap_track' | 'hardsub'
+export type OcrBackendKind = 'local' | 'remote'
+
+export interface EmbeddedSubtitleTrack {
+  stream_index: number
+  subtitle_index: number
+  codec_name: string
+  language?: string | null
+  title?: string | null
+  is_default: boolean
+  is_forced: boolean
+  kind: SubtitleTrackKind
+}
+
 export interface MediaMetadata {
   filename: string
   mime_type: string
@@ -142,6 +161,32 @@ export interface MediaMetadata {
   duration_ms?: number | null
   has_video: boolean
   has_audio: boolean
+  subtitle_tracks: EmbeddedSubtitleTrack[]
+}
+
+export interface OcrRoi {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface OcrParams {
+  mode: OcrMode
+  backend: OcrBackendKind
+  stream_index?: number | null
+  local_model: string
+  llm_provider: string
+  language: string
+  target: SubtitleWriteTarget
+  fps: number
+  roi: OcrRoi
+  concurrency: number
+}
+
+export interface ExtractTrackRequest {
+  stream_index: number
+  target: SubtitleWriteTarget
 }
 
 export interface WordTiming {
@@ -218,6 +263,8 @@ export interface ModelInfoView {
   id: string
   engine: string
   category: string
+  role?: string | null
+  det_model?: string | null
   size_label: string | null
   ram_mb: number | null
   accuracy: number | null
@@ -229,6 +276,7 @@ export interface ModelInfoView {
 
 export interface ModelsListResponse {
   local_asr_enabled: boolean
+  local_ocr_enabled: boolean
   models: ModelInfoView[]
 }
 

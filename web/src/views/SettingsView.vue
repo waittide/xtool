@@ -24,6 +24,9 @@ const activeTab = ref<'general' | 'appearance'>('general')
 const llmNames = computed(() => Object.keys(store.llmProviders))
 const asrNames = computed(() => Object.keys(store.asrProviders))
 const localAsrModels = computed(() => store.models.filter((m) => m.category === 'asr'))
+const localOcrModels = computed(() =>
+  store.models.filter((m) => m.category === 'ocr' && m.role === 'rec'),
+)
 
 const themes: Array<{ value: UiPreferences['theme']; label: string; icon: typeof Sun }> = [
   { value: 'system', label: '跟随系统', icon: Monitor },
@@ -109,7 +112,7 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
           </div>
 
           <div class="flex items-center justify-between gap-4 p-4">
-            <Label>默认本地模型</Label>
+            <Label>默认本地 ASR</Label>
             <Select
               :model-value="store.preferences.default_local_asr_model"
               @update:model-value="store.savePreferences({ default_local_asr_model: $event })"
@@ -119,6 +122,23 @@ const modes = computed<Array<{ value: SubtitleExportMode; label: string }>>(() =
               </SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="m in localAsrModels" :key="m.id" :value="m.id">
+                  {{ m.id }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div class="flex items-center justify-between gap-4 p-4">
+            <Label>默认本地 OCR</Label>
+            <Select
+              :model-value="store.preferences.default_local_ocr_model"
+              @update:model-value="store.savePreferences({ default_local_ocr_model: $event })"
+            >
+              <SelectTrigger size="sm" class="w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="m in localOcrModels" :key="m.id" :value="m.id">
                   {{ m.id }}
                 </SelectItem>
               </SelectContent>
