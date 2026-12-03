@@ -47,6 +47,7 @@ pub struct UiPreferences {
     /// Last active tool route ("home" | "translate" | "subtitle" | "settings")
     pub last_tool: String,
     pub sidebar_collapsed: bool,
+    pub translate_sidebar_collapsed: bool,
     pub default_llm_provider: String,
     pub default_asr_provider: String,
     pub default_local_asr_model: String,
@@ -56,6 +57,12 @@ pub struct UiPreferences {
     pub subtitle_export_mode: String,
     /// Subtitle export format: srt | vtt | ass | txt
     pub subtitle_export_format: String,
+    /// In-video subtitle preview mode: off | source | translation | bilingual
+    pub subtitle_overlay_mode: String,
+    /// Normalized in-video subtitle X position (0.0..=1.0)
+    pub subtitle_overlay_x: f64,
+    /// Normalized in-video subtitle Y position (0.0..=1.0)
+    pub subtitle_overlay_y: f64,
 }
 
 impl Default for UiPreferences {
@@ -65,6 +72,7 @@ impl Default for UiPreferences {
             locale: "zh-CN".to_string(),
             last_tool: "home".to_string(),
             sidebar_collapsed: false,
+            translate_sidebar_collapsed: false,
             default_llm_provider: String::new(),
             default_asr_provider: String::new(),
             default_local_asr_model: "sense-voice".to_string(),
@@ -72,6 +80,9 @@ impl Default for UiPreferences {
             default_remote_ocr_provider: String::new(),
             subtitle_export_mode: "source_then_target".to_string(),
             subtitle_export_format: "srt".to_string(),
+            subtitle_overlay_mode: "bilingual".to_string(),
+            subtitle_overlay_x: 0.5,
+            subtitle_overlay_y: 0.88,
         }
     }
 }

@@ -1,6 +1,7 @@
 //! System routes: runtime info, authentication/bootstrap, preferences, LLM/ASR providers, SSE events.
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 use axum::extract::{Path, Query, State};
 use axum::http::header::SET_COOKIE;
@@ -92,7 +93,90 @@ struct SystemInfoResponse {
     runtime_mode: RuntimeMode,
     auth_required: bool,
     authenticated: bool,
+    ffmpeg_available: bool,
+    ffmpeg_version: Option<String>,
+    data_dir: Option<String>,
     capabilities: Capabilities,
+}
+
+fn probe_ffmpeg(bin: &str) -> (bool, Option<String>) {
+    static CACHE: OnceLock<(String, bool, Option<String>)> = OnceLock::new();
+    let run_probe = || match std::process::Command::new(bin).arg("-version").output() {
+        Ok(out) if out.status.success() => {
+            let line = String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .next()
+                .map(|l| l.trim().to_string());
+            (true, line)
+        }
+        _ => (false, None),
+    };
+    let cached = CACHE.get_or_init(|| {
+        let (ok, ver) = run_probe();
+        (bin.to_string(), ok, ver)
+    });
+    if cached.0 == bin {
+        (cached.1, cached.2.clone())
+    } else {
+        run_probe()
+    }
+}
+
+const API_KEY_MASK_MARKER: &str = "••••";
+
+fn mask_api_key(key: &str) -> String {
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let chars: Vec<char> = trimmed.chars().collect();
+    if chars.len() <= 8 {
+        return format!("{API_KEY_MASK_MARKER}{API_KEY_MASK_MARKER}");
+    }
+    let prefix: String = chars.iter().take(3).collect();
+    let suffix: String = chars[chars.len() - 4..].iter().collect();
+    format!("{prefix}{API_KEY_MASK_MARKER}{suffix}")
+}
+
+fn is_masked_api_key(key: &str) -> bool {
+    key.contains(API_KEY_MASK_MARKER)
+}
+
+fn mask_llm_sources(
+    sources: &BTreeMap<String, LlmSourceConfig>,
+) -> BTreeMap<String, LlmSourceConfig> {
+    sources
+        .iter()
+        .map(|(k, v)| {
+            let mut cloned = v.clone();
+            cloned.api_key = mask_api_key(&cloned.api_key);
+            (k.clone(), cloned)
+        })
+        .collect()
+}
+
+fn mask_llm_providers(providers: &BTreeMap<String, LlmConfig>) -> BTreeMap<String, LlmConfig> {
+    providers
+        .iter()
+        .map(|(k, v)| {
+            let mut cloned = v.clone();
+            cloned.api_key = mask_api_key(&cloned.api_key);
+            (k.clone(), cloned)
+        })
+        .collect()
+}
+
+fn mask_asr_providers(
+    providers: &BTreeMap<String, AsrProviderConfig>,
+) -> BTreeMap<String, AsrProviderConfig> {
+    providers
+        .iter()
+        .map(|(k, v)| {
+            let mut cloned = v.clone();
+            cloned.api_key = mask_api_key(&cloned.api_key);
+            (k.clone(), cloned)
+        })
+        .collect()
 }
 
 async fn system_info(
@@ -100,12 +184,16 @@ async fn system_info(
     headers: HeaderMap,
 ) -> Json<SystemInfoResponse> {
     let authenticated = state.auth.is_request_authenticated(&headers, None);
+    let (ffmpeg_available, ffmpeg_version) = probe_ffmpeg(&state.ffmpeg_bin);
     Json(SystemInfoResponse {
         version: env!("CARGO_PKG_VERSION"),
         build_id: BUILD_ID,
         runtime_mode: state.runtime_mode,
         auth_required: state.auth.requires_auth(),
         authenticated,
+        ffmpeg_available,
+        ffmpeg_version: authenticated.then_some(ffmpeg_version).flatten(),
+        data_dir: authenticated.then(|| state.data_dir.display().to_string()),
         capabilities: Capabilities {
             translate: true,
             subtitle: true,
@@ -237,7 +325,7 @@ async fn update_preferences(
 async fn list_llm_sources(
     State(state): State<AppState>,
 ) -> Json<BTreeMap<String, LlmSourceConfig>> {
-    Json(state.config.read().llm_sources.clone())
+    Json(mask_llm_sources(&state.config.read().llm_sources))
 }
 
 #[derive(Serialize)]
@@ -249,7 +337,7 @@ struct LlmSnapshotResponse {
 async fn upsert_llm_source(
     State(state): State<AppState>,
     Path(id): Path<String>,
-    Json(source): Json<LlmSourceConfig>,
+    Json(mut source): Json<LlmSourceConfig>,
 ) -> ApiResult<Json<LlmSnapshotResponse>> {
     let key = id.trim().to_string();
     if key.is_empty() {
@@ -260,6 +348,18 @@ async fn upsert_llm_source(
     }
     let snapshot = {
         let mut cfg = state.config.write();
+        if is_masked_api_key(&source.api_key) {
+            if let Some(prev) = cfg.llm_sources.get(&key) {
+                source.api_key = prev.api_key.clone();
+            } else if let Some(prev) = cfg
+                .llm_providers
+                .iter()
+                .find(|(k, v)| v.source_id.as_deref() == Some(key.as_str()) || *k == &key)
+                .map(|(_, v)| v)
+            {
+                source.api_key = prev.api_key.clone();
+            }
+        }
         cfg.llm_sources.insert(key.clone(), source.clone());
         // Keep child model instances synchronized with source connection settings
         for inst in cfg.llm_providers.values_mut() {
@@ -275,8 +375,8 @@ async fn upsert_llm_source(
         cfg.save(&state.config_path)
             .map_err(|e| ApiError::internal(format!("failed to save config: {e}")))?;
         LlmSnapshotResponse {
-            sources: cfg.llm_sources.clone(),
-            providers: cfg.llm_providers.clone(),
+            sources: mask_llm_sources(&cfg.llm_sources),
+            providers: mask_llm_providers(&cfg.llm_providers),
         }
     };
     Ok(Json(snapshot))
@@ -295,8 +395,8 @@ async fn delete_llm_source(
         cfg.save(&state.config_path)
             .map_err(|e| ApiError::internal(format!("failed to save config: {e}")))?;
         LlmSnapshotResponse {
-            sources: cfg.llm_sources.clone(),
-            providers: cfg.llm_providers.clone(),
+            sources: mask_llm_sources(&cfg.llm_sources),
+            providers: mask_llm_providers(&cfg.llm_providers),
         }
     };
     Ok(Json(snapshot))
@@ -307,13 +407,35 @@ struct ProbeLlmModelsRequest {
     api_style: ApiStyle,
     base_url: String,
     api_key: String,
+    #[serde(default)]
+    source_id: Option<String>,
 }
 
 async fn probe_llm_source_models(
-    Json(req): Json<ProbeLlmModelsRequest>,
+    State(state): State<AppState>,
+    Json(mut req): Json<ProbeLlmModelsRequest>,
 ) -> ApiResult<Json<ModelsListResponse>> {
     if req.base_url.trim().is_empty() {
         return Err(ApiError::bad_request("base_url is required"));
+    }
+    if is_masked_api_key(&req.api_key) {
+        if let Some(sid) = req
+            .source_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let cfg = state.config.read();
+            if let Some(src) = cfg.llm_sources.get(sid) {
+                req.api_key = src.api_key.clone();
+            } else if let Some((_, inst)) = cfg
+                .llm_providers
+                .iter()
+                .find(|(k, v)| v.source_id.as_deref() == Some(sid) || k.as_str() == sid)
+            {
+                req.api_key = inst.api_key.clone();
+            }
+        }
     }
     let client = LlmClient::new(LlmConfig {
         api_style: req.api_style,
@@ -343,7 +465,7 @@ struct UpsertLlmInstanceRequest {
 
 async fn upsert_llm_instance(
     State(state): State<AppState>,
-    Json(req): Json<UpsertLlmInstanceRequest>,
+    Json(mut req): Json<UpsertLlmInstanceRequest>,
 ) -> ApiResult<Json<BTreeMap<String, LlmConfig>>> {
     let key = req.id.trim().to_string();
     if key.is_empty() {
@@ -354,10 +476,19 @@ async fn upsert_llm_instance(
     }
     let snapshot = {
         let mut cfg = state.config.write();
+        if is_masked_api_key(&req.config.api_key) {
+            if let Some(prev) = cfg.llm_providers.get(&key) {
+                req.config.api_key = prev.api_key.clone();
+            } else if let Some(sid) = req.config.source_id.as_deref() {
+                if let Some(src) = cfg.llm_sources.get(sid) {
+                    req.config.api_key = src.api_key.clone();
+                }
+            }
+        }
         cfg.llm_providers.insert(key, req.config);
         cfg.save(&state.config_path)
             .map_err(|e| ApiError::internal(format!("failed to save config: {e}")))?;
-        cfg.llm_providers.clone()
+        mask_llm_providers(&cfg.llm_providers)
     };
     Ok(Json(snapshot))
 }
@@ -376,7 +507,7 @@ async fn delete_llm_instance(
         cfg.llm_providers.remove(req.id.trim());
         cfg.save(&state.config_path)
             .map_err(|e| ApiError::internal(format!("failed to save config: {e}")))?;
-        cfg.llm_providers.clone()
+        mask_llm_providers(&cfg.llm_providers)
     };
     Ok(Json(snapshot))
 }
@@ -431,13 +562,13 @@ async fn test_llm_instance(
 }
 
 async fn list_llm_providers(State(state): State<AppState>) -> Json<BTreeMap<String, LlmConfig>> {
-    Json(state.config.read().llm_providers.clone())
+    Json(mask_llm_providers(&state.config.read().llm_providers))
 }
 
 async fn upsert_llm_provider(
     State(state): State<AppState>,
     Path(name): Path<String>,
-    Json(provider): Json<LlmConfig>,
+    Json(mut provider): Json<LlmConfig>,
 ) -> ApiResult<Json<BTreeMap<String, LlmConfig>>> {
     let key = name.trim().to_string();
     if key.is_empty() {
@@ -448,10 +579,15 @@ async fn upsert_llm_provider(
     }
     let snapshot = {
         let mut cfg = state.config.write();
+        if is_masked_api_key(&provider.api_key) {
+            if let Some(prev) = cfg.llm_providers.get(&key) {
+                provider.api_key = prev.api_key.clone();
+            }
+        }
         cfg.llm_providers.insert(key, provider);
         cfg.save(&state.config_path)
             .map_err(|e| ApiError::internal(format!("failed to save config: {e}")))?;
-        cfg.llm_providers.clone()
+        mask_llm_providers(&cfg.llm_providers)
     };
     Ok(Json(snapshot))
 }
@@ -465,7 +601,7 @@ async fn delete_llm_provider(
         cfg.llm_providers.remove(name.trim());
         cfg.save(&state.config_path)
             .map_err(|e| ApiError::internal(format!("failed to save config: {e}")))?;
-        cfg.llm_providers.clone()
+        mask_llm_providers(&cfg.llm_providers)
     };
     Ok(Json(snapshot))
 }
@@ -497,13 +633,13 @@ async fn fetch_llm_models(
 async fn list_asr_providers(
     State(state): State<AppState>,
 ) -> Json<BTreeMap<String, AsrProviderConfig>> {
-    Json(state.config.read().asr_providers.clone())
+    Json(mask_asr_providers(&state.config.read().asr_providers))
 }
 
 async fn upsert_asr_provider(
     State(state): State<AppState>,
     Path(name): Path<String>,
-    Json(provider): Json<AsrProviderConfig>,
+    Json(mut provider): Json<AsrProviderConfig>,
 ) -> ApiResult<Json<BTreeMap<String, AsrProviderConfig>>> {
     let key = name.trim().to_string();
     if key.is_empty() {
@@ -514,10 +650,15 @@ async fn upsert_asr_provider(
     }
     let snapshot = {
         let mut cfg = state.config.write();
+        if is_masked_api_key(&provider.api_key) {
+            if let Some(prev) = cfg.asr_providers.get(&key) {
+                provider.api_key = prev.api_key.clone();
+            }
+        }
         cfg.asr_providers.insert(key, provider);
         cfg.save(&state.config_path)
             .map_err(|e| ApiError::internal(format!("failed to save config: {e}")))?;
-        cfg.asr_providers.clone()
+        mask_asr_providers(&cfg.asr_providers)
     };
     Ok(Json(snapshot))
 }
@@ -531,7 +672,7 @@ async fn delete_asr_provider(
         cfg.asr_providers.remove(name.trim());
         cfg.save(&state.config_path)
             .map_err(|e| ApiError::internal(format!("failed to save config: {e}")))?;
-        cfg.asr_providers.clone()
+        mask_asr_providers(&cfg.asr_providers)
     };
     Ok(Json(snapshot))
 }
@@ -571,5 +712,22 @@ async fn test_asr_provider(
             ok: false,
             detail: format!("Connection error: {err}"),
         })),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mask_api_key_preserves_empty_and_redacts_secrets() {
+        assert_eq!(mask_api_key(""), "");
+        assert_eq!(mask_api_key("   "), "");
+        assert_eq!(mask_api_key("short"), "••••••••");
+        assert!(is_masked_api_key(&mask_api_key("short")));
+        let masked = mask_api_key("sk-proj-1234567890abcd");
+        assert_eq!(masked, "sk-••••abcd");
+        assert!(is_masked_api_key(&masked));
+        assert!(!is_masked_api_key("sk-proj-1234567890abcd"));
     }
 }
