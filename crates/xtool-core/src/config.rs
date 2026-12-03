@@ -1,0 +1,151 @@
+//! Global application configuration persisted in `<data_dir>/config.toml`.
+//!
+//! Includes LLM providers, Cloud ASR providers, and backend-persisted UI preferences
+//! so desktop clients running on ephemeral loopback ports never lose user state on restart.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+
+use crate::llm::LlmConfig;
+use crate::persist::atomic_write;
+
+/// OpenAI-compatible Cloud ASR provider configuration.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct AsrProviderConfig {
+    pub base_url: String,
+    pub api_key: String,
+    pub model: String,
+    #[serde(default)]
+    pub prompt: Option<String>,
+}
+
+/// Persisted UI and workflow preferences (stored server-side to survive desktop port changes).
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct UiPreferences {
+    /// "system" | "light" | "dark"
+    pub theme: String,
+    /// "zh-CN" | "en"
+    pub locale: String,
+    /// Last active tool route ("home" | "translate" | "subtitle" | "settings")
+    pub last_tool: String,
+    pub default_llm_provider: String,
+    pub default_asr_provider: String,
+    pub default_local_asr_model: String,
+    /// Subtitle export content mode: source_only | target_only | source_then_target | target_then_source
+    pub subtitle_export_mode: String,
+    /// Subtitle export format: srt | vtt | ass | txt
+    pub subtitle_export_format: String,
+}
+
+impl Default for UiPreferences {
+    fn default() -> Self {
+        Self {
+            theme: "system".to_string(),
+            locale: "zh-CN".to_string(),
+            last_tool: "home".to_string(),
+            default_llm_provider: String::new(),
+            default_asr_provider: String::new(),
+            default_local_asr_model: "whisper-small".to_string(),
+            subtitle_export_mode: "source_then_target".to_string(),
+            subtitle_export_format: "srt".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AppConfig {
+    pub llm_providers: BTreeMap<String, LlmConfig>,
+    pub asr_providers: BTreeMap<String, AsrProviderConfig>,
+    pub preferences: UiPreferences,
+}
+
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    #[error("failed to access config file {path}: {source}")]
+    Io {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("failed to parse config file {path}: {source}")]
+    Parse {
+        path: PathBuf,
+        source: toml::de::Error,
+    },
+    #[error("failed to serialize config: {0}")]
+    Serialize(#[from] toml::ser::Error),
+}
+
+impl AppConfig {
+    pub fn load_or_default(path: &Path) -> Result<Self, ConfigError> {
+        match std::fs::read_to_string(path) {
+            Ok(raw) => toml::from_str(&raw).map_err(|source| ConfigError::Parse {
+                path: path.to_path_buf(),
+                source,
+            }),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(source) => Err(ConfigError::Io {
+                path: path.to_path_buf(),
+                source,
+            }),
+        }
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), ConfigError> {
+        let text = toml::to_string_pretty(self)?;
+        atomic_write(path, &text).map_err(|source| ConfigError::Io {
+            path: path.to_path_buf(),
+            source,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::llm::ApiStyle;
+
+    #[test]
+    fn config_roundtrip_and_default_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+
+        let empty = AppConfig::load_or_default(&path).unwrap();
+        assert!(empty.llm_providers.is_empty());
+        assert_eq!(empty.preferences.subtitle_export_mode, "source_then_target");
+
+        let mut cfg = empty;
+        cfg.llm_providers.insert(
+            "openai".into(),
+            LlmConfig {
+                api_style: ApiStyle::Completion,
+                base_url: "https://api.openai.com/v1".into(),
+                api_key: "sk-test".into(),
+                model: "gpt-4o-mini".into(),
+                temperature: Some(0.2),
+                top_p: None,
+                top_k: None,
+            },
+        );
+        cfg.asr_providers.insert(
+            "whisper-api".into(),
+            AsrProviderConfig {
+                base_url: "https://api.openai.com/v1".into(),
+                api_key: "sk-test".into(),
+                model: "whisper-1".into(),
+                prompt: None,
+            },
+        );
+        cfg.preferences.theme = "dark".into();
+        cfg.save(&path).unwrap();
+
+        let reloaded = AppConfig::load_or_default(&path).unwrap();
+        assert_eq!(reloaded.llm_providers["openai"].model, "gpt-4o-mini");
+        assert_eq!(reloaded.asr_providers["whisper-api"].model, "whisper-1");
+        assert_eq!(reloaded.preferences.theme, "dark");
+    }
+}
