@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import {
+  AlignHorizontalJustifyCenter,
+  AlignVerticalJustifyCenter,
   Captions,
+  Clock,
   Cloud,
   Cpu,
   Crop,
+  Crosshair,
   FileAudio,
   FileText,
   FolderKanban,
   FolderOpen,
   Languages,
   Maximize,
+  Merge,
   Minimize,
   Move,
   PanelRightClose,
@@ -21,6 +26,7 @@ import {
   RotateCcw,
   Save,
   ScanText,
+  Scissors,
   Search,
   SkipBack,
   SkipForward,
@@ -40,6 +46,12 @@ import {
   Badge,
   Button,
   Card,
+  ConfirmDialog,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
   Dialog,
   Input,
   Label,
@@ -65,6 +77,7 @@ import type {
   OcrBackendKind,
   OcrMode,
   OcrParams,
+  SubtitleOverlayMode,
   SubtitleProject,
   SubtitleProjectSummary,
   SubtitleWriteTarget,
@@ -81,11 +94,17 @@ const projects = ref<SubtitleProjectSummary[]>([])
 const selectedId = ref<string | null>(null)
 const current = ref<SubtitleProject | null>(null)
 const uploading = ref(false)
+const uploadProgress = ref(0)
+const dragCounter = ref(0)
+const isDraggingFile = computed(() => dragCounter.value > 0)
 const extractingTrack = ref<number | null>(null)
 const dirty = ref(false)
 const saving = ref(false)
 const uploadInputRef = ref<HTMLInputElement | null>(null)
 const showProjectsDialog = ref(false)
+const pendingDeleteProject = ref<SubtitleProjectSummary | null>(null)
+const deletingProject = ref(false)
+const pendingSwitchProjectId = ref<string | null>(null)
 
 // ---- Layout (Plan A: Top Video + Right Inspector / Bottom Full-Width Table) ----
 const workspaceRef = ref<HTMLElement | null>(null)
@@ -123,10 +142,12 @@ const fittedVideoStyle = computed(() => {
 
 let stageObserver: ResizeObserver | null = null
 
-// ---- Draggable Subtitle Overlay on Video ----
-type OverlayMode = 'off' | 'source' | 'translation' | 'bilingual'
-const overlayMode = ref<OverlayMode>('bilingual')
-const subPos = ref({ x: 0.5, y: 0.88 })
+// ---- Draggable Subtitle Overlay on Video (Persisted in UiPreferences) ----
+const overlayMode = ref<SubtitleOverlayMode>(store.preferences.subtitle_overlay_mode || 'bilingual')
+const subPos = ref({
+  x: store.preferences.subtitle_overlay_x ?? 0.5,
+  y: store.preferences.subtitle_overlay_y ?? 0.88,
+})
 const draggingSub = ref<{
   offsetX: number
   offsetY: number
@@ -145,6 +166,9 @@ const cueSearch = ref('')
 const showTranslationCol = ref(false)
 const followPlayback = ref(true)
 const cueListRef = ref<HTMLElement | null>(null)
+const editingCueId = ref<number | null>(null)
+const showShiftDialog = ref(false)
+const shiftMsInput = ref('0')
 
 // ---- ASR Form ----
 const params = ref<TranscribeParams>({
@@ -227,6 +251,14 @@ const effectiveDurationMs = computed(
   () => durationMs.value || current.value?.media?.duration_ms || 0,
 )
 
+const speakerNameMap = computed(() => {
+  const map: Record<string, string> = {}
+  for (const sp of current.value?.speakers ?? []) {
+    map[sp.id] = sp.name
+  }
+  return map
+})
+
 const speakerColorMap = computed(() => {
   const map: Record<string, string> = {}
   for (const sp of current.value?.speakers ?? []) {
@@ -260,6 +292,7 @@ const asrLanguages = computed(() => [
 const playbackRates = ['0.75', '1', '1.25', '1.5', '2']
 
 let unsubSse: (() => void) | null = null
+let unsubSseStatus: (() => void) | null = null
 
 async function loadProjects() {
   projects.value = await api.listSubtitleProjects()
@@ -309,11 +342,28 @@ async function loadCurrent() {
   }
 }
 
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!dirty.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+
 function onFullscreenChange() {
   isFullscreen.value = document.fullscreenElement === playerContainerRef.value
 }
 
 function onKeyDown(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    if (dirty.value && current.value && !saving.value) {
+      e.preventDefault()
+      void saveEdits()
+    }
+    return
+  }
+  if (e.key === 'Escape' && editingCueId.value != null) {
+    editingCueId.value = null
+    return
+  }
   const tag = (e.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement | null)?.isContentEditable) {
     return
@@ -332,6 +382,11 @@ function onKeyDown(e: KeyboardEvent) {
 }
 
 onMounted(async () => {
+  overlayMode.value = store.preferences.subtitle_overlay_mode || 'bilingual'
+  subPos.value = {
+    x: store.preferences.subtitle_overlay_x ?? 0.5,
+    y: store.preferences.subtitle_overlay_y ?? 0.88,
+  }
   params.value.backend = store.localAsrEnabled ? 'local' : 'cloud'
   params.value.asr_provider = store.preferences.default_asr_provider || asrProviderNames.value[0] || ''
   params.value.local_model = store.preferences.default_local_asr_model || 'sense-voice'
@@ -343,9 +398,17 @@ onMounted(async () => {
 
   document.addEventListener('fullscreenchange', onFullscreenChange)
   window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('beforeunload', onBeforeUnload)
 
   await loadProjects()
   await loadCurrent()
+
+  unsubSseStatus = sseHub.onStatus((connected, reconnected) => {
+    if (connected && reconnected) {
+      void loadProjects()
+      if (current.value) void loadCurrent()
+    }
+  })
 
   unsubSse = sseHub.subscribe((ev) => {
     if (ev.topic !== 'subtitle') return
@@ -386,9 +449,11 @@ onMounted(async () => {
 
 onUnmounted(() => {
   unsubSse?.()
+  unsubSseStatus?.()
   stageObserver?.disconnect()
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   window.removeEventListener('keydown', onKeyDown)
+  window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
 watch(videoStageRef, (el) => {
@@ -403,6 +468,7 @@ watch(videoStageRef, (el) => {
 })
 
 watch(selectedId, () => {
+  editingCueId.value = null
   void loadCurrent()
 })
 
@@ -502,9 +568,21 @@ function seekTo(ms: number) {
   void mediaEl.value.play()
 }
 
-// ---- Draggable Subtitle Position Inside Video ----
+// ---- Draggable Subtitle Position Inside Video + Right-Click Alignment ----
+function setOverlayMode(mode: SubtitleOverlayMode) {
+  overlayMode.value = mode
+  void store.savePreferences({ subtitle_overlay_mode: mode })
+}
+
+function persistSubPos() {
+  void store.savePreferences({
+    subtitle_overlay_x: subPos.value.x,
+    subtitle_overlay_y: subPos.value.y,
+  })
+}
+
 function onSubPointerDown(e: PointerEvent) {
-  if (!videoFrameRef.value || roiEditMode.value) return
+  if (e.button !== 0 || !videoFrameRef.value || roiEditMode.value) return
   e.stopPropagation()
   const rect = videoFrameRef.value.getBoundingClientRect()
   const pointerX = (e.clientX - rect.left) / Math.max(1, rect.width)
@@ -529,12 +607,30 @@ function onSubPointerMove(e: PointerEvent) {
 }
 
 function onSubPointerUp(e: PointerEvent) {
+  if (!draggingSub.value) return
   e.stopPropagation()
   draggingSub.value = null
+  persistSubPos()
 }
 
 function resetSubPos() {
   subPos.value = { x: 0.5, y: 0.88 }
+  persistSubPos()
+}
+
+function centerSubHorizontal() {
+  subPos.value = { x: 0.5, y: subPos.value.y }
+  persistSubPos()
+}
+
+function centerSubVertical() {
+  subPos.value = { x: subPos.value.x, y: 0.5 }
+  persistSubPos()
+}
+
+function centerSubBoth() {
+  subPos.value = { x: 0.5, y: 0.5 }
+  persistSubPos()
 }
 
 // ---- Interactive ROI Crop Drag ----
@@ -601,16 +697,17 @@ function triggerUpload() {
   uploadInputRef.value?.click()
 }
 
-async function onUploadFile(e: Event) {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
+async function uploadMediaFile(file: File) {
   uploading.value = true
+  uploadProgress.value = 0
   try {
     const form = new FormData()
     form.set('file', file, file.name)
-    const created = await api.uploadSubtitleProject(form)
+    const created = await api.uploadSubtitleProject(form, (pct) => {
+      uploadProgress.value = pct
+    })
     await loadProjects()
+    dirty.value = false
     selectedId.value = created.id
     current.value = created
     store.notify(t('toast.imported', { name: created.name }), 'success')
@@ -618,8 +715,49 @@ async function onUploadFile(e: Event) {
     store.notify(err instanceof Error ? err.message : t('toast.uploadFailed'), 'error')
   } finally {
     uploading.value = false
-    input.value = ''
+    uploadProgress.value = 0
   }
+}
+
+async function onUploadFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  await uploadMediaFile(file)
+  input.value = ''
+}
+
+function onDragEnter(e: DragEvent) {
+  if (!e.dataTransfer?.types?.includes('Files')) return
+  dragCounter.value += 1
+}
+
+function onDragLeave() {
+  dragCounter.value = Math.max(0, dragCounter.value - 1)
+}
+
+function onDropFile(e: DragEvent) {
+  dragCounter.value = 0
+  const file = e.dataTransfer?.files?.[0]
+  if (!file || uploading.value) return
+  void uploadMediaFile(file)
+}
+
+function requestSelectProject(id: string) {
+  if (id === selectedId.value) return
+  if (dirty.value) {
+    pendingSwitchProjectId.value = id
+    return
+  }
+  selectedId.value = id
+}
+
+function confirmSwitchProject() {
+  const target = pendingSwitchProjectId.value
+  pendingSwitchProjectId.value = null
+  if (!target) return
+  dirty.value = false
+  selectedId.value = target
 }
 
 async function importDesktopMedia() {
@@ -736,8 +874,9 @@ function addCue() {
   if (!current.value) return
   const last = current.value.segments[current.value.segments.length - 1]
   const start = last ? last.end_ms + 200 : currentTimeMs.value
+  const newId = Date.now()
   current.value.segments.push({
-    id: Date.now(),
+    id: newId,
     start_ms: start,
     end_ms: start + 2500,
     text: '',
@@ -745,12 +884,91 @@ function addCue() {
     speaker_id: null,
     words: [],
   })
+  editingCueId.value = newId
   dirty.value = true
+}
+
+function splitCue(idx: number) {
+  if (!current.value) return
+  const seg = current.value.segments[idx]
+  if (!seg || seg.end_ms - seg.start_ms < 200) return
+  const splitAt =
+    currentTimeMs.value > seg.start_ms + 150 && currentTimeMs.value < seg.end_ms - 150
+      ? currentTimeMs.value
+      : Math.round((seg.start_ms + seg.end_ms) / 2)
+
+  const splitStr = (s: string): [string, string] => {
+    const trimmed = s.trim()
+    if (!trimmed) return ['', '']
+    if (trimmed.includes('\n')) {
+      const [first, ...rest] = trimmed.split('\n')
+      return [first.trim(), rest.join('\n').trim()]
+    }
+    const mid = Math.floor(trimmed.length / 2)
+    return [trimmed.slice(0, mid).trim(), trimmed.slice(mid).trim()]
+  }
+
+  const [textA, textB] = splitStr(seg.text)
+  const [trA, trB] = seg.translation ? splitStr(seg.translation) : ['', '']
+  const origEnd = seg.end_ms
+  seg.end_ms = splitAt
+  seg.text = textA
+  seg.translation = seg.translation ? trA || null : null
+
+  const newSeg: TranscriptSegment = {
+    id: Date.now() + Math.floor(Math.random() * 1000),
+    start_ms: splitAt,
+    end_ms: origEnd,
+    text: textB,
+    translation: trB || null,
+    speaker_id: seg.speaker_id ?? null,
+    words: [],
+  }
+  current.value.segments.splice(idx + 1, 0, newSeg)
+  editingCueId.value = newSeg.id
+  dirty.value = true
+}
+
+function mergeCueWithNext(idx: number) {
+  if (!current.value) return
+  const seg = current.value.segments[idx]
+  const next = current.value.segments[idx + 1]
+  if (!seg || !next) return
+  seg.end_ms = Math.max(seg.end_ms, next.end_ms)
+  seg.text = [seg.text.trim(), next.text.trim()].filter(Boolean).join(' ')
+  if (seg.translation || next.translation) {
+    seg.translation =
+      [seg.translation?.trim() ?? '', next.translation?.trim() ?? ''].filter(Boolean).join(' ') ||
+      null
+  }
+  current.value.segments.splice(idx + 1, 1)
+  editingCueId.value = seg.id
+  dirty.value = true
+}
+
+function applyBatchTimeShift(deltaOverride?: number) {
+  if (!current.value) return
+  const delta = deltaOverride ?? Number(shiftMsInput.value)
+  if (!Number.isFinite(delta) || delta === 0) return
+  for (const seg of current.value.segments) {
+    const nextStart = Math.max(0, Math.round(seg.start_ms + delta))
+    const nextEnd = Math.max(nextStart + 100, Math.round(seg.end_ms + delta))
+    seg.start_ms = nextStart
+    seg.end_ms = nextEnd
+  }
+  dirty.value = true
+  showShiftDialog.value = false
+  shiftMsInput.value = '0'
+  store.notify(
+    t('subtitle.shiftApplied', { n: current.value.segments.length, ms: delta }),
+    'success',
+  )
 }
 
 function removeCue(idx: number) {
   if (!current.value) return
-  current.value.segments.splice(idx, 1)
+  const removed = current.value.segments.splice(idx, 1)[0]
+  if (removed && editingCueId.value === removed.id) editingCueId.value = null
   dirty.value = true
 }
 
@@ -806,18 +1024,44 @@ async function syncFromTranslate() {
   }
 }
 
-async function removeProject(id: string) {
-  await api.deleteSubtitleProject(id)
-  projects.value = projects.value.filter((p) => p.id !== id)
-  if (selectedId.value === id) {
-    selectedId.value = projects.value[0]?.id ?? null
+async function confirmRemoveProject() {
+  const target = pendingDeleteProject.value
+  if (!target) return
+  deletingProject.value = true
+  try {
+    await api.deleteSubtitleProject(target.id)
+    projects.value = projects.value.filter((p) => p.id !== target.id)
+    if (selectedId.value === target.id) {
+      dirty.value = false
+      selectedId.value = projects.value[0]?.id ?? null
+    }
+    pendingDeleteProject.value = null
+    store.notify(t('toast.projectDeleted'), 'info')
+  } finally {
+    deletingProject.value = false
   }
-  store.notify(t('toast.projectDeleted'), 'info')
 }
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col overflow-hidden">
+  <div
+    class="relative flex flex-1 flex-col overflow-hidden"
+    @dragenter.prevent="onDragEnter"
+    @dragover.prevent
+    @dragleave.prevent="onDragLeave"
+    @drop.prevent="onDropFile"
+  >
+    <!-- Global Drag-and-Drop Overlay -->
+    <div
+      v-if="isDraggingFile"
+      class="pointer-events-none absolute inset-0 z-40 flex items-center justify-center bg-background/80 backdrop-blur-xs"
+    >
+      <div class="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary bg-card px-10 py-8 shadow-xl">
+        <Upload class="size-8 text-primary" />
+        <span class="text-sm font-medium">{{ t('common.dropFilesHint') }}</span>
+      </div>
+    </div>
+
     <!-- Hidden File Input -->
     <input
       ref="uploadInputRef"
@@ -834,7 +1078,7 @@ async function removeProject(id: string) {
         <Select
           v-if="projects.length > 0"
           :model-value="selectedId ?? undefined"
-          @update:model-value="selectedId = $event"
+          @update:model-value="requestSelectProject($event)"
         >
           <SelectTrigger size="sm" class="w-64 max-w-[38vw]">
             <SelectValue :placeholder="t('subtitle.selectProject')" />
@@ -848,7 +1092,15 @@ async function removeProject(id: string) {
 
         <Button size="xs" :loading="uploading" @click="triggerUpload">
           <Upload v-if="!uploading" class="size-3.5" />
-          <span>{{ uploading ? t('common.uploading') : t('common.upload') }}</span>
+          <span>
+            {{
+              uploading
+                ? uploadProgress > 0
+                  ? t('common.uploadingPct', { pct: uploadProgress })
+                  : t('common.uploading')
+                : t('common.upload')
+            }}
+          </span>
         </Button>
 
         <Button
@@ -873,7 +1125,7 @@ async function removeProject(id: string) {
       </div>
 
       <div v-if="current" class="flex flex-wrap items-center gap-1.5">
-        <Button v-if="dirty" size="xs" :loading="saving" @click="saveEdits">
+        <Button v-if="dirty" size="xs" :loading="saving" :title="t('subtitle.saveShortcut')" @click="saveEdits">
           <Save v-if="!saving" class="size-3.5" />
           <span>{{ t('common.save') }}</span>
         </Button>
@@ -918,6 +1170,11 @@ async function removeProject(id: string) {
       </div>
     </header>
 
+    <!-- Upload Progress Bar -->
+    <div v-if="uploading && uploadProgress > 0" class="shrink-0 bg-card px-4 py-1">
+      <Progress :model-value="uploadProgress" class="h-1" />
+    </div>
+
     <!-- Main Workbench (Plan A: Top Video + Right Inspector / Bottom Full-Width Table) -->
     <div
       v-if="current"
@@ -941,93 +1198,116 @@ async function removeProject(id: string) {
             class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2 select-none"
             @click="current.media.has_video && !roiEditMode && togglePlay()"
           >
-            <div
-              v-if="current.media.has_video"
-              ref="videoFrameRef"
-              class="relative overflow-hidden rounded-sm shadow-2xl"
-              :style="fittedVideoStyle"
-            >
-              <video
-                ref="mediaEl"
-                :src="api.subtitleMediaUrl(current.id)"
-                playsinline
-                class="block size-full object-fill"
-                @loadedmetadata="onLoadedMetadata"
-                @timeupdate="onTimeUpdate"
-                @play="isPlaying = true"
-                @pause="isPlaying = false"
-                @ended="isPlaying = false"
-              />
-
-              <!-- Draggable In-Video Subtitle Preview -->
-              <div
-                v-if="
-                  overlayMode !== 'off' &&
-                  !roiEditMode &&
-                  activeSegment &&
-                  (activeSegment.text || activeSegment.translation)
-                "
-                class="group/sub absolute z-10 max-w-[92%] -translate-x-1/2 -translate-y-1/2 rounded px-2.5 py-1 text-center transition-shadow"
-                :class="
-                  draggingSub
-                    ? 'cursor-grabbing border border-dashed border-white/80 bg-black/75 shadow-lg'
-                    : 'cursor-grab border border-transparent hover:border-dashed hover:border-white/50'
-                "
-                :style="{ left: `${subPos.x * 100}%`, top: `${subPos.y * 100}%` }"
-                :title="t('subtitle.dragSubHint')"
-                @click.stop
-                @dblclick.stop="resetSubPos"
-                @pointerdown="onSubPointerDown"
-                @pointermove="onSubPointerMove"
-                @pointerup="onSubPointerUp"
-              >
-                <span
-                  class="pointer-events-none absolute -top-5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] text-white/90 opacity-0 transition group-hover/sub:opacity-100"
-                  :class="draggingSub ? 'opacity-100' : ''"
-                >
-                  <Move class="size-2.5" />
-                  <span>{{ Math.round(subPos.x * 100) }}%, {{ Math.round(subPos.y * 100) }}%</span>
-                </span>
-                <div class="pointer-events-none flex flex-col items-center gap-0.5">
-                  <span
-                    v-if="(overlayMode === 'source' || overlayMode === 'bilingual') && activeSegment.text"
-                    class="rounded bg-black/75 px-2.5 py-0.5 text-sm leading-snug font-medium text-white shadow"
-                  >
-                    {{ activeSegment.text }}
-                  </span>
-                  <span
-                    v-if="
-                      (overlayMode === 'translation' || overlayMode === 'bilingual') &&
-                      activeSegment.translation
-                    "
-                    class="rounded bg-black/75 px-2.5 py-0.5 text-xs leading-snug text-amber-200 shadow"
-                  >
-                    {{ activeSegment.translation }}
-                  </span>
-                </div>
-              </div>
-
-              <!-- Interactive Hardsub ROI Crop Box (Full 0-100% Frame, Never Blocked!) -->
-              <div
-                v-if="showRoiOverlay"
-                class="absolute inset-0 z-20 select-none"
-                :class="roiEditMode ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'"
-                @click.stop
-                @pointerdown="onRoiPointerDown"
-                @pointermove="onRoiPointerMove"
-                @pointerup="onRoiPointerUp"
-              >
+            <ContextMenu v-if="current.media.has_video">
+              <ContextMenuTrigger as-child :disabled="overlayMode === 'off' || roiEditMode">
                 <div
-                  class="pointer-events-none absolute border-2 border-primary bg-primary/15 shadow-sm"
-                  :style="{
-                    left: `${ocrParams.roi.x * 100}%`,
-                    top: `${ocrParams.roi.y * 100}%`,
-                    width: `${ocrParams.roi.width * 100}%`,
-                    height: `${ocrParams.roi.height * 100}%`,
-                  }"
-                />
-              </div>
-            </div>
+                  ref="videoFrameRef"
+                  class="relative overflow-hidden rounded-sm shadow-2xl"
+                  :style="fittedVideoStyle"
+                >
+                  <video
+                    ref="mediaEl"
+                    :src="api.subtitleMediaUrl(current.id)"
+                    playsinline
+                    class="block size-full object-fill"
+                    @loadedmetadata="onLoadedMetadata"
+                    @timeupdate="onTimeUpdate"
+                    @play="isPlaying = true"
+                    @pause="isPlaying = false"
+                    @ended="isPlaying = false"
+                  />
+
+                  <!-- Draggable In-Video Subtitle Preview (Right-click for Align / Reset) -->
+                  <div
+                    v-if="
+                      overlayMode !== 'off' &&
+                      !roiEditMode &&
+                      activeSegment &&
+                      (activeSegment.text || activeSegment.translation)
+                    "
+                    class="group/sub absolute z-10 max-w-[92%] -translate-x-1/2 -translate-y-1/2 rounded px-2.5 py-1 text-center transition-shadow"
+                    :class="
+                      draggingSub
+                        ? 'cursor-grabbing border border-dashed border-white/80 bg-black/75 shadow-lg'
+                        : 'cursor-grab border border-transparent hover:border-dashed hover:border-white/50'
+                    "
+                    :style="{ left: `${subPos.x * 100}%`, top: `${subPos.y * 100}%` }"
+                    :title="t('subtitle.dragSubHint')"
+                    @click.stop
+                    @dblclick.stop="resetSubPos"
+                    @pointerdown="onSubPointerDown"
+                    @pointermove="onSubPointerMove"
+                    @pointerup="onSubPointerUp"
+                  >
+                    <span
+                      class="pointer-events-none absolute -top-5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] text-white/90 opacity-0 transition group-hover/sub:opacity-100"
+                      :class="draggingSub ? 'opacity-100' : ''"
+                    >
+                      <Move class="size-2.5" />
+                      <span>{{ Math.round(subPos.x * 100) }}%, {{ Math.round(subPos.y * 100) }}%</span>
+                    </span>
+                    <div class="pointer-events-none flex flex-col items-center gap-0.5">
+                      <span
+                        v-if="(overlayMode === 'source' || overlayMode === 'bilingual') && activeSegment.text"
+                        class="rounded bg-black/75 px-2.5 py-0.5 text-sm leading-snug font-medium text-white shadow"
+                      >
+                        {{ activeSegment.text }}
+                      </span>
+                      <span
+                        v-if="
+                          (overlayMode === 'translation' || overlayMode === 'bilingual') &&
+                          activeSegment.translation
+                        "
+                        class="rounded bg-black/75 px-2.5 py-0.5 text-xs leading-snug text-amber-200 shadow"
+                      >
+                        {{ activeSegment.translation }}
+                      </span>
+                    </div>
+                  </div>
+
+                  <!-- Interactive Hardsub ROI Crop Box (Full 0-100% Frame, Never Blocked!) -->
+                  <div
+                    v-if="showRoiOverlay"
+                    class="absolute inset-0 z-20 select-none"
+                    :class="roiEditMode ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'"
+                    @click.stop
+                    @pointerdown="onRoiPointerDown"
+                    @pointermove="onRoiPointerMove"
+                    @pointerup="onRoiPointerUp"
+                  >
+                    <div
+                      class="pointer-events-none absolute border-2 border-primary bg-primary/15 shadow-sm"
+                      :style="{
+                        left: `${ocrParams.roi.x * 100}%`,
+                        top: `${ocrParams.roi.y * 100}%`,
+                        width: `${ocrParams.roi.width * 100}%`,
+                        height: `${ocrParams.roi.height * 100}%`,
+                      }"
+                    />
+                  </div>
+                </div>
+              </ContextMenuTrigger>
+
+              <ContextMenuContent :to="isFullscreen ? playerContainerRef : null">
+                <ContextMenuItem @select="centerSubHorizontal">
+                  <AlignHorizontalJustifyCenter class="size-3.5 text-muted-foreground" />
+                  <span>{{ t('subtitle.centerHorizontal') }}</span>
+                </ContextMenuItem>
+                <ContextMenuItem @select="centerSubVertical">
+                  <AlignVerticalJustifyCenter class="size-3.5 text-muted-foreground" />
+                  <span>{{ t('subtitle.centerVertical') }}</span>
+                </ContextMenuItem>
+                <ContextMenuItem @select="centerSubBoth">
+                  <Crosshair class="size-3.5 text-muted-foreground" />
+                  <span>{{ t('subtitle.centerBoth') }}</span>
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                <ContextMenuItem @select="resetSubPos">
+                  <RotateCcw class="size-3.5 text-muted-foreground" />
+                  <span>{{ t('subtitle.resetSubPos') }}</span>
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
 
             <!-- Audio-Only Media Fallback -->
             <div v-else class="flex flex-col items-center gap-3 text-zinc-400">
@@ -1082,7 +1362,7 @@ async function removeProject(id: string) {
                   <Subtitles class="size-3.5 text-muted-foreground" />
                   <Select
                     :model-value="overlayMode"
-                    @update:model-value="overlayMode = $event as OverlayMode"
+                    @update:model-value="setOverlayMode($event as SubtitleOverlayMode)"
                   >
                     <SelectTrigger size="sm" class="h-6 w-20 px-2 text-[11px]">
                       <SelectValue />
@@ -1550,6 +1830,15 @@ async function removeProject(id: string) {
               <Switch v-model="followPlayback" />
               <span>{{ t('subtitle.followPlayback') }}</span>
             </label>
+            <Button
+              variant="outline"
+              size="xs"
+              :disabled="current.segments.length === 0"
+              @click="showShiftDialog = true"
+            >
+              <Clock class="size-3.5" />
+              <span>{{ t('subtitle.shiftTime') }}</span>
+            </Button>
             <Button variant="outline" size="xs" @click="addCue">
               <Plus class="size-3.5" />
               <span>{{ t('subtitle.addCue') }}</span>
@@ -1564,10 +1853,10 @@ async function removeProject(id: string) {
           <span v-if="current.speakers.length > 0" class="w-28 shrink-0">{{ t('subtitle.colSpeaker') }}</span>
           <span class="min-w-0 flex-1">{{ t('common.source') }}</span>
           <span v-if="showTranslationCol" class="min-w-0 flex-1">{{ t('common.target') }}</span>
-          <span class="w-7 shrink-0" />
+          <span class="w-20 shrink-0" />
         </div>
 
-        <!-- Compact Table Rows -->
+        <!-- Compact Lightweight Click-to-Edit Table Rows -->
         <div ref="cueListRef" class="flex-1 divide-y divide-border overflow-y-auto">
           <div
             v-if="filteredSegments.length === 0"
@@ -1581,11 +1870,13 @@ async function removeProject(id: string) {
             :key="seg.id"
             :data-cue-id="seg.id"
             class="group flex items-center gap-2 px-4 py-1.5 text-xs transition"
-            :class="
+            :class="[
               activeSegment?.id === seg.id
                 ? 'border-l-2 border-l-primary bg-accent/60'
-                : 'border-l-2 border-l-transparent hover:bg-muted/30'
-            "
+                : 'border-l-2 border-l-transparent hover:bg-muted/30',
+              editingCueId === seg.id ? 'bg-muted/40' : '',
+            ]"
+            @click="editingCueId = seg.id"
           >
             <!-- Cue Index + Play -->
             <div class="w-12 shrink-0">
@@ -1593,79 +1884,135 @@ async function removeProject(id: string) {
                 variant="ghost"
                 size="xs"
                 class="h-6 px-1.5 font-mono text-[11px]"
-                @click="seekTo(seg.start_ms)"
+                @click.stop="seekTo(seg.start_ms)"
               >
                 {{ idx + 1 }} ▶
               </Button>
             </div>
 
-            <!-- Compact Start -> End Inputs -->
-            <div class="flex w-48 shrink-0 items-center gap-1">
-              <Input
-                :model-value="formatTimeMs(seg.start_ms)"
-                class="h-7 w-[88px] border-transparent bg-transparent px-1.5 font-mono text-[11px] shadow-none hover:border-border focus-visible:border-ring focus-visible:bg-background"
-                @change="updateCueTime(seg, 'start_ms', ($event.target as HTMLInputElement).value)"
-              />
-              <span class="text-muted-foreground/60">→</span>
-              <Input
-                :model-value="formatTimeMs(seg.end_ms)"
-                class="h-7 w-[88px] border-transparent bg-transparent px-1.5 font-mono text-[11px] shadow-none hover:border-border focus-visible:border-ring focus-visible:bg-background"
-                @change="updateCueTime(seg, 'end_ms', ($event.target as HTMLInputElement).value)"
-              />
-            </div>
+            <!-- Active Editing Row: Mount Full Controls -->
+            <template v-if="editingCueId === seg.id">
+              <div class="flex w-48 shrink-0 items-center gap-1" @click.stop>
+                <Input
+                  :model-value="formatTimeMs(seg.start_ms)"
+                  class="h-7 w-[88px] px-1.5 font-mono text-[11px]"
+                  @change="updateCueTime(seg, 'start_ms', ($event.target as HTMLInputElement).value)"
+                />
+                <span class="text-muted-foreground/60">→</span>
+                <Input
+                  :model-value="formatTimeMs(seg.end_ms)"
+                  class="h-7 w-[88px] px-1.5 font-mono text-[11px]"
+                  @change="updateCueTime(seg, 'end_ms', ($event.target as HTMLInputElement).value)"
+                />
+              </div>
 
-            <!-- Speaker Picker (only when speakers exist) -->
-            <div v-if="current.speakers.length > 0" class="flex w-28 shrink-0 items-center gap-1.5">
-              <span
-                class="size-2 shrink-0 rounded-full"
-                :style="{
-                  backgroundColor: seg.speaker_id
-                    ? (speakerColorMap[seg.speaker_id] ?? 'var(--muted-foreground)')
-                    : 'transparent',
-                }"
-              />
-              <Select
-                :model-value="seg.speaker_id ?? '__none__'"
-                @update:model-value="setSpeaker(seg, $event)"
-              >
-                <SelectTrigger size="sm" class="h-7 border-transparent bg-transparent px-1.5 text-[11px] shadow-none hover:border-border">
-                  <SelectValue placeholder="—" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">{{ t('common.none') }}</SelectItem>
-                  <SelectItem v-for="sp in current.speakers" :key="sp.id" :value="sp.id">
-                    {{ sp.name }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+              <div v-if="current.speakers.length > 0" class="flex w-28 shrink-0 items-center gap-1.5" @click.stop>
+                <span
+                  class="size-2 shrink-0 rounded-full"
+                  :style="{
+                    backgroundColor: seg.speaker_id
+                      ? (speakerColorMap[seg.speaker_id] ?? 'var(--muted-foreground)')
+                      : 'transparent',
+                  }"
+                />
+                <Select
+                  :model-value="seg.speaker_id ?? '__none__'"
+                  @update:model-value="setSpeaker(seg, $event)"
+                >
+                  <SelectTrigger size="sm" class="h-7 px-1.5 text-[11px]">
+                    <SelectValue placeholder="—" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">{{ t('common.none') }}</SelectItem>
+                    <SelectItem v-for="sp in current.speakers" :key="sp.id" :value="sp.id">
+                      {{ sp.name }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <!-- Source Text (borderless until hovered/focused!) -->
-            <div class="min-w-0 flex-1">
-              <Input
-                :model-value="seg.text"
-                :placeholder="t('common.source')"
-                class="h-7 border-transparent bg-transparent px-2 text-xs shadow-none hover:border-border focus-visible:border-ring focus-visible:bg-background"
-                @update:model-value="seg.text = $event; dirty = true"
-              />
-            </div>
+              <div class="min-w-0 flex-1" @click.stop>
+                <Input
+                  :model-value="seg.text"
+                  :placeholder="t('common.source')"
+                  class="h-7 px-2 text-xs"
+                  @update:model-value="seg.text = $event; dirty = true"
+                  @keydown.escape="editingCueId = null"
+                />
+              </div>
 
-            <!-- Translation Text (only shown when enabled or project has translations) -->
-            <div v-if="showTranslationCol" class="min-w-0 flex-1">
-              <Input
-                :model-value="seg.translation ?? ''"
-                :placeholder="t('common.target')"
-                class="h-7 border-transparent bg-transparent px-2 text-xs shadow-none hover:border-border focus-visible:border-ring focus-visible:bg-background"
-                @update:model-value="seg.translation = $event || null; dirty = true"
-              />
-            </div>
+              <div v-if="showTranslationCol" class="min-w-0 flex-1" @click.stop>
+                <Input
+                  :model-value="seg.translation ?? ''"
+                  :placeholder="t('common.target')"
+                  class="h-7 px-2 text-xs"
+                  @update:model-value="seg.translation = $event || null; dirty = true"
+                  @keydown.escape="editingCueId = null"
+                />
+              </div>
+            </template>
 
-            <!-- Delete Row -->
-            <div class="w-7 shrink-0 text-right">
+            <!-- Idle Row: Zero Heavy Inputs (Silky Smooth for 2000+ Cues) -->
+            <template v-else>
+              <div class="flex w-48 shrink-0 items-center gap-1 font-mono text-[11px] text-muted-foreground">
+                <span class="w-[88px] px-1.5">{{ formatTimeMs(seg.start_ms) }}</span>
+                <span class="opacity-50">→</span>
+                <span class="w-[88px] px-1.5">{{ formatTimeMs(seg.end_ms) }}</span>
+              </div>
+
+              <div v-if="current.speakers.length > 0" class="flex w-28 shrink-0 items-center gap-1.5 truncate text-[11px]">
+                <span
+                  class="size-2 shrink-0 rounded-full"
+                  :style="{
+                    backgroundColor: seg.speaker_id
+                      ? (speakerColorMap[seg.speaker_id] ?? 'var(--muted-foreground)')
+                      : 'transparent',
+                  }"
+                />
+                <span class="truncate text-muted-foreground">
+                  {{ seg.speaker_id ? (speakerNameMap[seg.speaker_id] ?? seg.speaker_id) : '—' }}
+                </span>
+              </div>
+
+              <div class="min-w-0 flex-1 cursor-text truncate px-2 py-1">
+                <span v-if="seg.text">{{ seg.text }}</span>
+                <span v-else class="italic text-muted-foreground/50">{{ t('subtitle.clickToEdit') }}</span>
+              </div>
+
+              <div v-if="showTranslationCol" class="min-w-0 flex-1 cursor-text truncate px-2 py-1">
+                <span v-if="seg.translation">{{ seg.translation }}</span>
+                <span v-else class="italic text-muted-foreground/40">—</span>
+              </div>
+            </template>
+
+            <!-- Row Actions: Split / Merge / Delete -->
+            <div class="flex w-20 shrink-0 items-center justify-end gap-0.5" @click.stop>
               <Button
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 opacity-0 transition group-hover:opacity-100"
+                :class="editingCueId === seg.id ? 'opacity-100' : ''"
+                :title="t('subtitle.splitCue')"
+                @click="splitCue(idx)"
+              >
+                <Scissors class="size-3 text-muted-foreground" />
+              </Button>
+              <Button
+                v-if="idx < current.segments.length - 1"
+                variant="ghost"
+                size="icon-xs"
+                class="size-6 opacity-0 transition group-hover:opacity-100"
+                :class="editingCueId === seg.id ? 'opacity-100' : ''"
+                :title="t('subtitle.mergeNextCue')"
+                @click="mergeCueWithNext(idx)"
+              >
+                <Merge class="size-3 text-muted-foreground" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                class="size-6 opacity-0 transition group-hover:opacity-100"
+                :class="editingCueId === seg.id ? 'opacity-100' : ''"
                 @click="removeCue(idx)"
               >
                 <Trash2 class="size-3.5 text-destructive" />
@@ -1699,7 +2046,7 @@ async function removeProject(id: string) {
           :key="p.id"
           class="flex cursor-pointer flex-row items-center justify-between gap-2 p-3 transition"
           :class="p.id === selectedId ? 'border-foreground/40 bg-accent/50' : 'hover:border-foreground/20'"
-          @click="selectedId = p.id; showProjectsDialog = false"
+          @click="showProjectsDialog = false; requestSelectProject(p.id)"
         >
           <div class="min-w-0">
             <div class="truncate text-sm font-medium">{{ p.name }}</div>
@@ -1713,12 +2060,62 @@ async function removeProject(id: string) {
               }}
             </div>
           </div>
-          <Button variant="ghost" size="icon-xs" @click.stop="removeProject(p.id)">
+          <Button variant="ghost" size="icon-xs" @click.stop="pendingDeleteProject = p">
             <Trash2 class="size-3.5 text-destructive" />
           </Button>
         </Card>
       </div>
     </Dialog>
+
+    <!-- Batch Time Shift Dialog -->
+    <Dialog
+      v-model:open="showShiftDialog"
+      :title="t('subtitle.shiftTimeTitle')"
+      :description="t('subtitle.shiftTimeDesc')"
+      class="max-w-md"
+    >
+      <div class="space-y-3">
+        <div class="flex flex-wrap gap-1.5">
+          <Button variant="outline" size="xs" @click="applyBatchTimeShift(-500)">-500ms</Button>
+          <Button variant="outline" size="xs" @click="applyBatchTimeShift(-100)">-100ms</Button>
+          <Button variant="outline" size="xs" @click="applyBatchTimeShift(100)">+100ms</Button>
+          <Button variant="outline" size="xs" @click="applyBatchTimeShift(500)">+500ms</Button>
+        </div>
+        <div class="space-y-1.5">
+          <Label>{{ t('subtitle.shiftMsLabel') }}</Label>
+          <Input
+            v-model="shiftMsInput"
+            type="number"
+            step="50"
+            @keydown.enter.prevent="applyBatchTimeShift()"
+          />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <Button variant="outline" size="sm" @click="showShiftDialog = false">{{ t('common.cancel') }}</Button>
+        <Button size="sm" @click="applyBatchTimeShift()">{{ t('common.confirm') }}</Button>
+      </div>
+    </Dialog>
+
+    <!-- Unsaved Edits Switch Guard -->
+    <ConfirmDialog
+      :open="!!pendingSwitchProjectId"
+      :title="t('common.unsavedTitle')"
+      :description="t('common.unsavedDesc')"
+      :confirm-text="t('common.discardAndContinue')"
+      @update:open="!$event && (pendingSwitchProjectId = null)"
+      @confirm="confirmSwitchProject"
+    />
+
+    <!-- Delete Project Confirmation -->
+    <ConfirmDialog
+      :open="!!pendingDeleteProject"
+      :title="t('common.confirmDeleteTitle')"
+      :description="t('common.confirmDeleteProject', { name: pendingDeleteProject?.name ?? '' })"
+      :loading="deletingProject"
+      @update:open="!$event && (pendingDeleteProject = null)"
+      @confirm="confirmRemoveProject"
+    />
 
     <!-- Send to Translate Dialog -->
     <Dialog v-model:open="showSendDialog" :title="t('subtitle.sendToTranslateTitle')">
