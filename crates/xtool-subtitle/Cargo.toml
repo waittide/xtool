@@ -23,15 +23,19 @@ xtool-translate.workspace = true
 
 # Pure-Rust local offline ASR + diarization engine (ONNX Runtime, zero cmake)
 xtool-asr-engine = { path = "../xtool-asr-engine", default-features = false, optional = true }
+# Pure-Rust local offline OCR engine (PaddleOCR ONNX + Blu-ray PGS decoder, zero cmake)
+xtool-ocr-engine = { workspace = true, optional = true }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 
 [features]
-default = ["local-asr"]
+default = ["local-asr", "local-ocr"]
 local-asr = ["dep:xtool-asr-engine"]
-mac-aarch = ["local-asr", "xtool-asr-engine/mac-aarch"]
-mac-x86_64 = ["local-asr", "xtool-asr-engine/mac-x86_64"]
-windows = ["local-asr", "xtool-asr-engine/windows"]
-linux = ["local-asr", "xtool-asr-engine/linux"]
-cuda = ["local-asr", "xtool-asr-engine/cuda"]
+local-ocr = ["dep:xtool-ocr-engine"]
+mac-aarch = ["local-asr", "local-ocr", "xtool-asr-engine/mac-aarch", "xtool-ocr-engine/coreml"]
+mac-x86_64 = ["local-asr", "local-ocr", "xtool-asr-engine/mac-x86_64", "xtool-ocr-engine/load-dynamic"]
+windows = ["local-asr", "local-ocr", "xtool-asr-engine/windows", "xtool-ocr-engine/directml"]
+linux = ["local-asr", "local-ocr", "xtool-asr-engine/linux"]
+cuda = ["local-asr", "local-ocr", "xtool-asr-engine/cuda", "xtool-ocr-engine/cuda"]
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -11,12 +11,16 @@ pub mod manager;
 pub mod manifest;
 pub mod media;
 pub mod model;
+pub mod ocr;
 pub mod remote_asr;
 
 pub use manager::{SubtitleError, SubtitleManager};
 pub use model::{
-    AsrBackendKind, MediaMetadata, SpeakerInfo, SubtitleProject, SubtitleProjectSummary,
-    TranscribeJobStatus, TranscribeParams, TranscriptSegment, WordTiming,
+    AsrBackendKind, EmbeddedSubtitleTrack, ExtractTrackRequest, MediaMetadata, OcrBackendKind,
+    OcrMode, OcrParams, OcrRoi, SpeakerInfo, SubtitleProject, SubtitleProjectSummary,
+    SubtitleTrackKind, SubtitleWriteTarget, TranscribeJobStatus, TranscribeParams,
+    TranscriptSegment, WordTiming,
 };
 
 pub const HAS_LOCAL_ASR: bool = cfg!(feature = "local-asr");
+pub const HAS_LOCAL_OCR: bool = cfg!(feature = "local-ocr");

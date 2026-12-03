@@ -19,7 +19,8 @@ use crate::manager::{SubtitleError, SubtitleManager};
 use crate::manifest::ModelInfoView;
 use crate::media::serve_media_range;
 use crate::model::{
-    SpeakerInfo, SubtitleProject, SubtitleProjectSummary, TranscribeParams, TranscriptSegment,
+    ExtractTrackRequest, OcrParams, SpeakerInfo, SubtitleProject, SubtitleProjectSummary,
+    TranscribeParams, TranscriptSegment,
 };
 
 #[derive(Clone)]
@@ -48,6 +49,8 @@ pub fn router(state: SubtitleHttpState) -> Router {
         .route("/projects/from-local-path", post(create_from_local_path))
         .route("/projects/{id}", get(get_project).delete(delete_project))
         .route("/projects/{id}/media", get(stream_media))
+        .route("/projects/{id}/extract-track", post(extract_track))
+        .route("/projects/{id}/ocr", post(start_ocr))
         .route("/projects/{id}/transcribe", post(start_transcribe))
         .route("/projects/{id}/cancel", post(cancel_transcribe))
         .route("/projects/{id}/segments", put(update_segments))
@@ -168,6 +171,22 @@ async fn stream_media(
     Ok(serve_media_range(&media_path, &headers).await)
 }
 
+async fn extract_track(
+    State(state): State<SubtitleHttpState>,
+    Path(id): Path<String>,
+    Json(req): Json<ExtractTrackRequest>,
+) -> ApiResult<Json<SubtitleProject>> {
+    Ok(Json(state.manager.extract_embedded_track(&id, req).await?))
+}
+
+async fn start_ocr(
+    State(state): State<SubtitleHttpState>,
+    Path(id): Path<String>,
+    Json(params): Json<OcrParams>,
+) -> ApiResult<Json<SubtitleProjectSummary>> {
+    Ok(Json(state.manager.start_ocr(&id, params)?))
+}
+
 async fn start_transcribe(
     State(state): State<SubtitleHttpState>,
     Path(id): Path<String>,
@@ -263,12 +282,14 @@ async fn sync_translate(
 #[derive(Serialize)]
 struct ModelsListResponse {
     local_asr_enabled: bool,
+    local_ocr_enabled: bool,
     models: Vec<ModelInfoView>,
 }
 
 async fn list_models(State(state): State<SubtitleHttpState>) -> Json<ModelsListResponse> {
     Json(ModelsListResponse {
         local_asr_enabled: crate::HAS_LOCAL_ASR,
+        local_ocr_enabled: crate::HAS_LOCAL_OCR,
         models: state.manager.list_models(),
     })
 }

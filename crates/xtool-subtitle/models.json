@@ -804,5 +804,270 @@
         "kind": "multilingual"
       }
     }
-  }
+  },
+  "ocr": [
+    {
+      "id": "ocr-det-v5",
+      "role": "det",
+      "engine": "ppocr-v5",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "detection/v5/det.onnx", "dest": "det.onnx" }
+      ],
+      "ui": {
+        "size": "84MB",
+        "ramMb": 512,
+        "accuracy": 5,
+        "speed": 3.5,
+        "languageSupport": { "kind": "multilingual" }
+      }
+    },
+    {
+      "id": "ocr-det-v3",
+      "role": "det",
+      "engine": "ppocr-v3",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "detection/v3/det.onnx", "dest": "det.onnx" }
+      ],
+      "ui": {
+        "size": "2.3MB",
+        "ramMb": 128,
+        "accuracy": 4,
+        "speed": 5,
+        "languageSupport": { "kind": "multilingual" }
+      }
+    },
+    {
+      "id": "ocr-chinese",
+      "role": "rec",
+      "engine": "ppocr-v5",
+      "detModel": "ocr-det-v5",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "languages/chinese/rec.onnx", "dest": "rec.onnx" },
+        { "path": "languages/chinese/dict.txt", "dest": "dict.txt" }
+      ],
+      "ui": {
+        "size": "81MB",
+        "ramMb": 512,
+        "accuracy": 5,
+        "speed": 3.5,
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": ["zh", "ja", "en"]
+        }
+      }
+    },
+    {
+      "id": "ocr-english",
+      "role": "rec",
+      "engine": "ppocr-v5",
+      "detModel": "ocr-det-v5",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "languages/english/rec.onnx", "dest": "rec.onnx" },
+        { "path": "languages/english/dict.txt", "dest": "dict.txt" }
+      ],
+      "ui": {
+        "size": "7.5MB",
+        "ramMb": 256,
+        "accuracy": 4.5,
+        "speed": 5,
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": ["en"]
+        }
+      }
+    },
+    {
+      "id": "ocr-latin",
+      "role": "rec",
+      "engine": "ppocr-v5",
+      "detModel": "ocr-det-v5",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "languages/latin/rec.onnx", "dest": "rec.onnx" },
+        { "path": "languages/latin/dict.txt", "dest": "dict.txt" }
+      ],
+      "ui": {
+        "size": "7.5MB",
+        "ramMb": 256,
+        "accuracy": 4.5,
+        "speed": 5,
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": ["en", "fr", "de", "es", "it", "pt", "nl", "pl", "cs", "tr", "id", "ms", "vi", "sv", "da", "no", "hu"]
+        }
+      }
+    },
+    {
+      "id": "ocr-korean",
+      "role": "rec",
+      "engine": "ppocr-v5",
+      "detModel": "ocr-det-v5",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "languages/korean/rec.onnx", "dest": "rec.onnx" },
+        { "path": "languages/korean/dict.txt", "dest": "dict.txt" }
+      ],
+      "ui": {
+        "size": "13MB",
+        "ramMb": 256,
+        "accuracy": 4.5,
+        "speed": 4.5,
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": ["ko"]
+        }
+      }
+    },
+    {
+      "id": "ocr-eslav",
+      "role": "rec",
+      "engine": "ppocr-v5",
+      "detModel": "ocr-det-v5",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "languages/eslav/rec.onnx", "dest": "rec.onnx" },
+        { "path": "languages/eslav/dict.txt", "dest": "dict.txt" }
+      ],
+      "ui": {
+        "size": "7.5MB",
+        "ramMb": 256,
+        "accuracy": 4.5,
+        "speed": 5,
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": ["ru", "uk", "bg", "be"]
+        }
+      }
+    },
+    {
+      "id": "ocr-thai",
+      "role": "rec",
+      "engine": "ppocr-v5",
+      "detModel": "ocr-det-v5",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "languages/thai/rec.onnx", "dest": "rec.onnx" },
+        { "path": "languages/thai/dict.txt", "dest": "dict.txt" }
+      ],
+      "ui": {
+        "size": "7.5MB",
+        "ramMb": 256,
+        "accuracy": 4.5,
+        "speed": 5,
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": ["th"]
+        }
+      }
+    },
+    {
+      "id": "ocr-greek",
+      "role": "rec",
+      "engine": "ppocr-v5",
+      "detModel": "ocr-det-v5",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "languages/greek/rec.onnx", "dest": "rec.onnx" },
+        { "path": "languages/greek/dict.txt", "dest": "dict.txt" }
+      ],
+      "ui": {
+        "size": "7.4MB",
+        "ramMb": 256,
+        "accuracy": 4.5,
+        "speed": 5,
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": ["el"]
+        }
+      }
+    },
+    {
+      "id": "ocr-arabic",
+      "role": "rec",
+      "engine": "ppocr-v3",
+      "detModel": "ocr-det-v3",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "languages/arabic/rec.onnx", "dest": "rec.onnx" },
+        { "path": "languages/arabic/dict.txt", "dest": "dict.txt" }
+      ],
+      "ui": {
+        "size": "8.6MB",
+        "ramMb": 256,
+        "accuracy": 4,
+        "speed": 5,
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": ["ar", "fa", "ur"]
+        }
+      }
+    },
+    {
+      "id": "ocr-hindi",
+      "role": "rec",
+      "engine": "ppocr-v3",
+      "detModel": "ocr-det-v3",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "languages/hindi/rec.onnx", "dest": "rec.onnx" },
+        { "path": "languages/hindi/dict.txt", "dest": "dict.txt" }
+      ],
+      "ui": {
+        "size": "8.6MB",
+        "ramMb": 256,
+        "accuracy": 4,
+        "speed": 5,
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": ["hi", "mr", "ne"]
+        }
+      }
+    },
+    {
+      "id": "ocr-tamil",
+      "role": "rec",
+      "engine": "ppocr-v3",
+      "detModel": "ocr-det-v3",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "languages/tamil/rec.onnx", "dest": "rec.onnx" },
+        { "path": "languages/tamil/dict.txt", "dest": "dict.txt" }
+      ],
+      "ui": {
+        "size": "8.6MB",
+        "ramMb": 256,
+        "accuracy": 4,
+        "speed": 5,
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": ["ta"]
+        }
+      }
+    },
+    {
+      "id": "ocr-telugu",
+      "role": "rec",
+      "engine": "ppocr-v3",
+      "detModel": "ocr-det-v3",
+      "repo": "monkt/paddleocr-onnx",
+      "files": [
+        { "path": "languages/telugu/rec.onnx", "dest": "rec.onnx" },
+        { "path": "languages/telugu/dict.txt", "dest": "dict.txt" }
+      ],
+      "ui": {
+        "size": "8.6MB",
+        "ramMb": 256,
+        "accuracy": 4,
+        "speed": 5,
+        "languageSupport": {
+          "kind": "restricted",
+          "languages": ["te"]
+        }
+      }
+    }
+  ]
 }

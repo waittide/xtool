@@ -21,6 +21,22 @@ pub struct RawManifest {
     pub diarize: RawBundleModel,
     #[serde(rename = "diarizeSortformer")]
     pub diarize_sortformer: RawBundleModel,
+    #[serde(default)]
+    pub ocr: Vec<RawOcrModel>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct RawOcrModel {
+    pub id: String,
+    /// "det" | "rec"
+    pub role: String,
+    pub engine: String,
+    #[serde(rename = "detModel", default)]
+    pub det_model: Option<String>,
+    pub repo: String,
+    pub files: Vec<RawFileSpec>,
+    #[serde(default)]
+    pub ui: Option<RawModelUi>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -137,6 +153,10 @@ pub struct ModelInfoView {
     pub id: String,
     pub engine: String,
     pub category: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub det_model: Option<String>,
     pub size_label: Option<String>,
     pub ram_mb: Option<u64>,
     pub accuracy: Option<f32>,
@@ -182,15 +202,17 @@ fn is_model_downloaded(cache_dir: &Path, entry_id: &str, engine: &str) -> (bool,
     (size > 0, size)
 }
 
-/// Return the full catalog of ASR & diarization models with current local cache status.
+/// Return the full catalog of ASR, diarization, and OCR models with current local cache status.
 pub fn list_models(cache_dir: &Path) -> Vec<ModelInfoView> {
-    let mut out = Vec::with_capacity(MANIFEST.models.len() + 2);
+    let mut out = Vec::with_capacity(MANIFEST.models.len() + MANIFEST.ocr.len() + 2);
     for m in &MANIFEST.models {
         let (downloaded, disk_bytes) = is_model_downloaded(cache_dir, &m.id, &m.engine);
         out.push(ModelInfoView {
             id: m.id.clone(),
             engine: m.engine.clone(),
             category: "asr".to_string(),
+            role: None,
+            det_model: None,
             size_label: m.ui.as_ref().and_then(|u| u.size.clone()),
             ram_mb: m.ui.as_ref().and_then(|u| u.ram_mb),
             accuracy: m.ui.as_ref().and_then(|u| u.accuracy),
@@ -201,12 +223,32 @@ pub fn list_models(cache_dir: &Path) -> Vec<ModelInfoView> {
         });
     }
 
+    for ocr in &MANIFEST.ocr {
+        let (downloaded, disk_bytes) = is_model_downloaded(cache_dir, &ocr.id, &ocr.engine);
+        out.push(ModelInfoView {
+            id: ocr.id.clone(),
+            engine: ocr.engine.clone(),
+            category: "ocr".to_string(),
+            role: Some(ocr.role.clone()),
+            det_model: ocr.det_model.clone(),
+            size_label: ocr.ui.as_ref().and_then(|u| u.size.clone()),
+            ram_mb: ocr.ui.as_ref().and_then(|u| u.ram_mb),
+            accuracy: ocr.ui.as_ref().and_then(|u| u.accuracy),
+            speed: ocr.ui.as_ref().and_then(|u| u.speed),
+            downloaded,
+            disk_bytes,
+            language_support: ocr.ui.as_ref().and_then(|u| u.language_support.clone()),
+        });
+    }
+
     for bundle in [&MANIFEST.diarize_sortformer, &MANIFEST.diarize] {
         let (downloaded, disk_bytes) = is_model_downloaded(cache_dir, &bundle.id, "diarize");
         out.push(ModelInfoView {
             id: bundle.id.clone(),
             engine: "diarize".to_string(),
             category: "diarize".to_string(),
+            role: None,
+            det_model: None,
             size_label: bundle.ui.as_ref().and_then(|u| u.size.clone()),
             ram_mb: bundle.ui.as_ref().and_then(|u| u.ram_mb),
             accuracy: bundle.ui.as_ref().and_then(|u| u.accuracy),
@@ -298,7 +340,65 @@ fn resolve_download_specs(cache_dir: &Path, model_id: &str) -> Result<Vec<Downlo
         }
     }
 
+    if let Some(ocr) = MANIFEST.ocr.iter().find(|m| m.id == model_id) {
+        let base_dir = cache_dir.join(&ocr.id);
+        let mut specs = Vec::with_capacity(ocr.files.len());
+        for f in &ocr.files {
+            let target_repo = f.repo_override(&ocr.repo);
+            let url = format!(
+                "https://huggingface.co/{target_repo}/resolve/{}/{}",
+                f.revision(),
+                f.remote_path()
+            );
+            let dest = base_dir.join(f.local_name());
+            specs.push(DownloadSpec { url, dest });
+        }
+        return Ok(specs);
+    }
+
     Err(format!("unknown model id: {model_id}"))
+}
+
+/// Ensure the OCR recognition model and its paired detection model are present locally,
+/// downloading missing files from HuggingFace on demand.
+pub async fn ensure_ocr_bundle_paths(
+    cache_dir: &Path,
+    rec_model_id: &str,
+    events: &EventBus,
+    cancel: &CancellationToken,
+) -> Result<(PathBuf, PathBuf, PathBuf), String> {
+    let rec_entry = MANIFEST
+        .ocr
+        .iter()
+        .find(|m| m.id == rec_model_id && m.role == "rec")
+        .ok_or_else(|| format!("unknown local OCR recognition model: {rec_model_id}"))?;
+
+    let det_id = rec_entry.det_model.as_deref().unwrap_or("ocr-det-v5");
+    let det_path = cache_dir.join(det_id).join("det.onnx");
+    let rec_dir = cache_dir.join(&rec_entry.id);
+    let rec_path = rec_dir.join("rec.onnx");
+    let dict_path = rec_dir.join("dict.txt");
+
+    if !det_path.is_file() {
+        download_model(
+            cache_dir.to_path_buf(),
+            det_id.to_string(),
+            events.clone(),
+            cancel.clone(),
+        )
+        .await?;
+    }
+    if !rec_path.is_file() || !dict_path.is_file() {
+        download_model(
+            cache_dir.to_path_buf(),
+            rec_entry.id.clone(),
+            events.clone(),
+            cancel.clone(),
+        )
+        .await?;
+    }
+
+    Ok((det_path, rec_path, dict_path))
 }
 
 /// Download all files for `model_id` from HuggingFace into `cache_dir`, emitting SSE progress.
@@ -400,7 +500,15 @@ mod tests {
     fn manifest_parses_and_lists_models() {
         let dir = tempfile::tempdir().unwrap();
         let list = list_models(dir.path());
-        assert!(list.len() > 5, "expected models from models.json");
+        assert!(list.len() > 15, "expected ASR + OCR + diarize models");
         assert!(list.iter().any(|m| m.category == "diarize"));
+        assert!(
+            list.iter()
+                .any(|m| m.category == "ocr" && m.id == "ocr-chinese")
+        );
+        assert!(
+            list.iter()
+                .any(|m| m.category == "ocr" && m.id == "ocr-det-v5")
+        );
     }
 }

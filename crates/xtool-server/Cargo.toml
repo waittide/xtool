@@ -27,8 +27,9 @@ xtool-subtitle.workspace = true
 xtool-translate.workspace = true
 
 [features]
-default = ["local-asr"]
+default = ["local-asr", "local-ocr"]
 local-asr = ["xtool-subtitle/local-asr"]
+local-ocr = ["xtool-subtitle/local-ocr"]
 mac-aarch = ["xtool-subtitle/mac-aarch"]
 mac-x86_64 = ["xtool-subtitle/mac-x86_64"]
 windows = ["xtool-subtitle/windows"]

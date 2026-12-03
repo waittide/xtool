@@ -20,11 +20,13 @@ use xtool_translate::{CreateFromCuesRequest, ProjectSummary, TranslateError, Tra
 
 use crate::local_asr::transcribe_local;
 use crate::manifest::{ModelInfoView, delete_model, download_model, list_models};
-use crate::media::probe_media;
+use crate::media::{extract_text_subtitle_track, probe_media};
 use crate::model::{
-    AsrBackendKind, SpeakerInfo, SubtitlePersistError, SubtitleProject, SubtitleProjectSummary,
+    AsrBackendKind, ExtractTrackRequest, OcrBackendKind, OcrParams, SpeakerInfo,
+    SubtitlePersistError, SubtitleProject, SubtitleProjectSummary, SubtitleTrackKind,
     TranscribeJobStatus, TranscribeParams, TranscriptSegment,
 };
+use crate::ocr::run_subtitle_ocr;
 use crate::remote_asr::transcribe_cloud;
 
 fn now_ms() -> u64 {
@@ -434,6 +436,188 @@ impl SubtitleManager {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// Extract an embedded text subtitle track (SRT / ASS / VTT / mov_text) directly via ffmpeg
+    /// without running ASR, writing either to `source` or timestamp-aligned `translation`.
+    pub async fn extract_embedded_track(
+        &self,
+        id: &str,
+        req: ExtractTrackRequest,
+    ) -> Result<SubtitleProject, SubtitleError> {
+        let media_path = self.project_media_path(id)?;
+        let track = {
+            let proj = self.get_project(id)?;
+            proj.media
+                .as_ref()
+                .and_then(|m| {
+                    m.subtitle_tracks
+                        .iter()
+                        .find(|t| t.stream_index == req.stream_index)
+                        .cloned()
+                })
+                .ok_or_else(|| {
+                    SubtitleError::BadInput(format!(
+                        "embedded subtitle track #{} not found",
+                        req.stream_index
+                    ))
+                })?
+        };
+
+        if track.kind == SubtitleTrackKind::Bitmap {
+            return Err(SubtitleError::BadInput(format!(
+                "轨道 #{} ({}) 为图形字幕，请使用「字幕 OCR」进行识别",
+                track.stream_index, track.codec_name
+            )));
+        }
+
+        let srt = extract_text_subtitle_track(&self.ffmpeg_bin, &media_path, track.stream_index)
+            .await
+            .map_err(SubtitleError::BadInput)?;
+        let cues = parse_subtitle_by_ext("srt", &srt).unwrap_or_default();
+        if cues.is_empty() {
+            return Err(SubtitleError::BadInput(
+                "所选内封字幕轨未解析出有效字幕条目".into(),
+            ));
+        }
+
+        let mut map = self.projects.write();
+        let proj = map
+            .get_mut(id)
+            .ok_or_else(|| SubtitleError::ProjectNotFound(id.to_string()))?;
+        proj.apply_subtitle_cues(cues, req.target);
+        if proj.detected_language.is_none() {
+            proj.detected_language = track.language.clone();
+        }
+        proj.status = TranscribeJobStatus::Completed;
+        proj.progress = 100;
+        proj.stage_label = Some("已提取内封字幕".into());
+        proj.error_message = None;
+        proj.updated_at_ms = now_ms();
+        proj.save()?;
+        Ok(proj.clone())
+    }
+
+    /// Launch an asynchronous OCR job for embedded bitmap subtitles (PGS/VobSub) or hardsubs.
+    pub fn start_ocr(
+        &self,
+        id: &str,
+        params: OcrParams,
+    ) -> Result<SubtitleProjectSummary, SubtitleError> {
+        let media_path = self.project_media_path(id)?;
+        let media_meta = self.get_project(id)?.media;
+        let work_dir = self.workspace.item_dir("subtitle", id)?;
+
+        let llm_config = if params.backend == OcrBackendKind::Remote {
+            let name = params.llm_provider.trim();
+            if name.is_empty() {
+                return Err(SubtitleError::BadInput(
+                    "请选择远程视觉 LLM Provider，或切换为本地 OCR".into(),
+                ));
+            }
+            let cfg = self
+                .config
+                .read()
+                .llm_providers
+                .get(name)
+                .cloned()
+                .ok_or_else(|| SubtitleError::ProviderNotFound(name.to_string()))?;
+            Some(cfg)
+        } else {
+            None
+        };
+
+        let cancel = {
+            let mut running = self.running_jobs.lock();
+            if running.contains_key(id) {
+                return Err(SubtitleError::AlreadyRunning(id.to_string()));
+            }
+            let token = CancellationToken::new();
+            running.insert(id.to_string(), token.clone());
+            token
+        };
+
+        let summary = {
+            let mut map = self.projects.write();
+            let proj = map
+                .get_mut(id)
+                .ok_or_else(|| SubtitleError::ProjectNotFound(id.to_string()))?;
+            proj.status = TranscribeJobStatus::Preparing;
+            proj.progress = 2;
+            proj.stage_label = Some("启动字幕 OCR".into());
+            proj.error_message = None;
+            proj.updated_at_ms = now_ms();
+            proj.save()?;
+            proj.summary()
+        };
+
+        let proj_id = id.to_string();
+        let mgr = self.clone();
+        tokio::spawn(async move {
+            let res = run_subtitle_ocr(
+                &proj_id,
+                &mgr.ffmpeg_bin,
+                &mgr.models_dir,
+                &media_path,
+                media_meta.as_ref(),
+                &work_dir,
+                &params,
+                llm_config,
+                &mgr.events,
+                &cancel,
+            )
+            .await;
+
+            mgr.running_jobs.lock().remove(&proj_id);
+
+            let final_summary = {
+                let mut map = mgr.projects.write();
+                if let Some(proj) = map.get_mut(&proj_id) {
+                    match res {
+                        Ok(cues) => {
+                            let count = cues.len();
+                            proj.apply_subtitle_cues(cues, params.target);
+                            proj.status = TranscribeJobStatus::Completed;
+                            proj.progress = 100;
+                            proj.stage_label = Some(format!("OCR 完成（{count} 条）"));
+                            proj.error_message = None;
+                        }
+                        Err(err) if cancel.is_cancelled() => {
+                            proj.status = TranscribeJobStatus::Cancelled;
+                            proj.stage_label = Some("OCR 已取消".into());
+                            proj.error_message = Some(err);
+                        }
+                        Err(err) => {
+                            proj.status = TranscribeJobStatus::Failed;
+                            proj.stage_label = Some("OCR 失败".into());
+                            proj.error_message = Some(err);
+                        }
+                    }
+                    proj.updated_at_ms = now_ms();
+                    let _ = proj.save();
+                    Some(proj.summary())
+                } else {
+                    None
+                }
+            };
+
+            if let Some(sum) = final_summary {
+                mgr.events.emit(
+                    "subtitle",
+                    "progress",
+                    serde_json::json!({
+                        "project_id": proj_id,
+                        "status": sum.status,
+                        "progress": sum.progress,
+                        "stage_label": sum.stage_label,
+                        "error_message": sum.error_message,
+                        "summary": sum,
+                    }),
+                );
+            }
+        });
+
+        Ok(summary)
     }
 
     pub fn update_segments(

@@ -57,6 +57,30 @@ pub struct SpeakerInfo {
     pub color: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubtitleTrackKind {
+    #[default]
+    Text,
+    Bitmap,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct EmbeddedSubtitleTrack {
+    pub stream_index: usize,
+    pub subtitle_index: usize,
+    pub codec_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub is_default: bool,
+    #[serde(default)]
+    pub is_forced: bool,
+    pub kind: SubtitleTrackKind,
+}
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 pub struct MediaMetadata {
     pub filename: String,
@@ -68,6 +92,114 @@ pub struct MediaMetadata {
     pub has_video: bool,
     #[serde(default)]
     pub has_audio: bool,
+    #[serde(default)]
+    pub subtitle_tracks: Vec<EmbeddedSubtitleTrack>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SubtitleWriteTarget {
+    #[default]
+    Source,
+    Translation,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OcrMode {
+    BitmapTrack,
+    #[default]
+    Hardsub,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OcrBackendKind {
+    #[default]
+    Local,
+    Remote,
+}
+
+/// Normalized crop region (`0.0..=1.0`) for video hardsub OCR.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
+pub struct OcrRoi {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Default for OcrRoi {
+    fn default() -> Self {
+        Self {
+            x: 0.05,
+            y: 0.72,
+            width: 0.90,
+            height: 0.25,
+        }
+    }
+}
+
+impl OcrRoi {
+    pub fn clamped(self) -> Self {
+        let x = self.x.clamp(0.0, 0.95);
+        let y = self.y.clamp(0.0, 0.95);
+        let width = self.width.clamp(0.05, 1.0 - x);
+        let height = self.height.clamp(0.05, 1.0 - y);
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct OcrParams {
+    pub mode: OcrMode,
+    pub backend: OcrBackendKind,
+    /// Embedded bitmap subtitle stream index (used when `mode == BitmapTrack`)
+    pub stream_index: Option<usize>,
+    /// Local PP-OCR recognition model id (e.g. "ocr-chinese", "ocr-english", "ocr-latin", ...)
+    pub local_model: String,
+    /// Remote Vision LLM provider name in config.toml (used when `backend == Remote`)
+    pub llm_provider: String,
+    /// Optional language hint for remote Vision LLM
+    pub language: String,
+    /// Write recognized text into source or translation column
+    pub target: SubtitleWriteTarget,
+    /// Sampling rate for hardsub / non-PGS bitmap rendering (`0.5..=5.0`)
+    pub fps: f32,
+    /// Normalized crop box for hardsub OCR
+    pub roi: OcrRoi,
+    /// Concurrency for remote Vision LLM requests
+    pub concurrency: usize,
+}
+
+impl Default for OcrParams {
+    fn default() -> Self {
+        Self {
+            mode: OcrMode::Hardsub,
+            backend: OcrBackendKind::Local,
+            stream_index: None,
+            local_model: "ocr-chinese".to_string(),
+            llm_provider: String::new(),
+            language: "auto".to_string(),
+            target: SubtitleWriteTarget::Source,
+            fps: 2.0,
+            roi: OcrRoi::default(),
+            concurrency: 4,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct ExtractTrackRequest {
+    pub stream_index: usize,
+    #[serde(default)]
+    pub target: SubtitleWriteTarget,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -278,5 +410,142 @@ impl SubtitleProject {
                 }
             }
         }
+    }
+
+    /// Apply extracted or OCR'd cues to either `Source` (replacing segments) or
+    /// `Translation` (aligning by timestamp overlap onto existing segments).
+    pub fn apply_subtitle_cues(&mut self, cues: Vec<SubtitleCue>, target: SubtitleWriteTarget) {
+        match target {
+            SubtitleWriteTarget::Source => {
+                self.segments = cues
+                    .into_iter()
+                    .enumerate()
+                    .map(|(idx, c)| TranscriptSegment {
+                        id: idx as u64 + 1,
+                        start_ms: c.start_ms,
+                        end_ms: c.end_ms,
+                        text: c.text,
+                        translation: c.translation,
+                        speaker_id: c.speaker,
+                        words: Vec::new(),
+                    })
+                    .collect();
+                self.ensure_speakers_from_segments();
+            }
+            SubtitleWriteTarget::Translation => {
+                if self.segments.is_empty() {
+                    self.segments = cues
+                        .into_iter()
+                        .enumerate()
+                        .map(|(idx, c)| TranscriptSegment {
+                            id: idx as u64 + 1,
+                            start_ms: c.start_ms,
+                            end_ms: c.end_ms,
+                            text: String::new(),
+                            translation: Some(c.text),
+                            speaker_id: c.speaker,
+                            words: Vec::new(),
+                        })
+                        .collect();
+                    return;
+                }
+
+                for seg in &mut self.segments {
+                    let mut matched: Vec<&str> = Vec::new();
+                    for cue in &cues {
+                        let overlap_start = seg.start_ms.max(cue.start_ms);
+                        let overlap_end = seg.end_ms.min(cue.end_ms);
+                        if overlap_end > overlap_start {
+                            let overlap = overlap_end - overlap_start;
+                            let cue_dur = cue.end_ms.saturating_sub(cue.start_ms).max(1);
+                            let seg_dur = seg.end_ms.saturating_sub(seg.start_ms).max(1);
+                            if overlap * 3 >= cue_dur.min(seg_dur) {
+                                let t = cue.text.trim();
+                                if !t.is_empty() {
+                                    matched.push(t);
+                                }
+                            }
+                        }
+                    }
+                    if !matched.is_empty() {
+                        seg.translation = Some(matched.join("\n"));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apply_subtitle_cues_aligns_translation_by_timestamp_overlap() {
+        let mut proj = SubtitleProject {
+            save_path: PathBuf::new(),
+            id: "p1".into(),
+            name: "demo".into(),
+            media: None,
+            media_file: None,
+            status: TranscribeJobStatus::Idle,
+            progress: 0,
+            stage_label: None,
+            error_message: None,
+            detected_language: None,
+            last_params: TranscribeParams::default(),
+            speakers: Vec::new(),
+            segments: Vec::new(),
+            linked_translate_project_id: None,
+            created_at_ms: 0,
+            updated_at_ms: 0,
+        };
+
+        proj.apply_subtitle_cues(
+            vec![
+                SubtitleCue {
+                    index: 1,
+                    start_ms: 1000,
+                    end_ms: 3000,
+                    text: "Hello world".into(),
+                    translation: None,
+                    speaker: None,
+                },
+                SubtitleCue {
+                    index: 2,
+                    start_ms: 4000,
+                    end_ms: 6000,
+                    text: "Good morning".into(),
+                    translation: None,
+                    speaker: None,
+                },
+            ],
+            SubtitleWriteTarget::Source,
+        );
+        assert_eq!(proj.segments.len(), 2);
+
+        proj.apply_subtitle_cues(
+            vec![
+                SubtitleCue {
+                    index: 1,
+                    start_ms: 1100,
+                    end_ms: 2900,
+                    text: "你好世界".into(),
+                    translation: None,
+                    speaker: None,
+                },
+                SubtitleCue {
+                    index: 2,
+                    start_ms: 4200,
+                    end_ms: 5900,
+                    text: "早上好".into(),
+                    translation: None,
+                    speaker: None,
+                },
+            ],
+            SubtitleWriteTarget::Translation,
+        );
+        assert_eq!(proj.segments[0].translation.as_deref(), Some("你好世界"));
+        assert_eq!(proj.segments[1].translation.as_deref(), Some("早上好"));
     }
 }

@@ -67,6 +67,8 @@ struct Capabilities {
     remote_asr: bool,
     local_onnx: bool,
     local_whisper: bool,
+    local_ocr: bool,
+    remote_ocr: bool,
     diarize: bool,
     desktop_native_fs: bool,
 }
@@ -98,6 +100,8 @@ async fn system_info(
             remote_asr: true,
             local_onnx: xtool_subtitle::HAS_LOCAL_ASR,
             local_whisper: false,
+            local_ocr: xtool_subtitle::HAS_LOCAL_OCR,
+            remote_ocr: true,
             diarize: xtool_subtitle::HAS_LOCAL_ASR,
             desktop_native_fs: state.runtime_mode == RuntimeMode::Desktop,
         },
