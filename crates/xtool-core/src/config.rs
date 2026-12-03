@@ -32,6 +32,7 @@ pub struct UiPreferences {
     pub locale: String,
     /// Last active tool route ("home" | "translate" | "subtitle" | "settings")
     pub last_tool: String,
+    pub sidebar_collapsed: bool,
     pub default_llm_provider: String,
     pub default_asr_provider: String,
     pub default_local_asr_model: String,
@@ -48,6 +49,7 @@ impl Default for UiPreferences {
             theme: "system".to_string(),
             locale: "zh-CN".to_string(),
             last_tool: "home".to_string(),
+            sidebar_collapsed: false,
             default_llm_provider: String::new(),
             default_asr_provider: String::new(),
             default_local_asr_model: "sense-voice".to_string(),

@@ -5,10 +5,12 @@ import {
   Home,
   Languages,
   Lock,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Wrench,
 } from 'lucide-vue-next'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { Badge, Button, Card, Input, Separator } from '@/components/ui'
@@ -23,6 +25,8 @@ const passwordInput = ref('')
 const loginError = ref('')
 const loggingIn = ref(false)
 
+const collapsed = computed(() => !!store.preferences.sidebar_collapsed)
+
 const navItems = computed(() => [
   { name: 'home', path: '/', label: t('nav.home'), icon: Home },
   { name: 'translate', path: '/translate', label: t('nav.translate'), icon: Languages },
@@ -31,7 +35,21 @@ const navItems = computed(() => [
   { name: 'settings', path: '/settings', label: t('nav.settings'), icon: Settings },
 ])
 
+function toggleSidebar() {
+  void store.savePreferences({ sidebar_collapsed: !collapsed.value })
+}
+
+function onKeyDown(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+    const tag = (e.target as HTMLElement | null)?.tagName
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return
+    e.preventDefault()
+    toggleSidebar()
+  }
+}
+
 onMounted(async () => {
+  window.addEventListener('keydown', onKeyDown)
   await store.init()
   if (store.authenticated && route.path === '/' && store.preferences.last_tool) {
     const target = store.preferences.last_tool
@@ -39,6 +57,10 @@ onMounted(async () => {
       await router.replace(`/${target}`)
     }
   }
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeyDown)
 })
 
 watch(
@@ -98,17 +120,33 @@ async function submitLogin() {
     </div>
 
     <template v-else>
-      <aside class="flex w-48 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground">
-        <div class="flex items-center justify-between px-4 py-3.5">
-          <div class="flex items-center gap-2">
-            <div class="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
+      <aside
+        class="flex shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200"
+        :class="collapsed ? 'w-14' : 'w-48'"
+      >
+        <div
+          class="flex items-center py-3"
+          :class="collapsed ? 'justify-center px-2' : 'justify-between px-3.5'"
+        >
+          <div v-if="!collapsed" class="flex min-w-0 items-center gap-2">
+            <div class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
               <Wrench class="size-3.5" />
             </div>
-            <span class="font-semibold tracking-tight text-foreground">{{ t('app.title') }}</span>
+            <span class="truncate font-semibold tracking-tight text-foreground">{{ t('app.title') }}</span>
+            <Badge variant="secondary" class="px-1.5 py-0 text-[10px]">
+              {{ store.isDesktop ? t('app.desktop') : t('app.web') }}
+            </Badge>
           </div>
-          <Badge variant="secondary" class="px-1.5 py-0 text-[10px]">
-            {{ store.isDesktop ? t('app.desktop') : t('app.web') }}
-          </Badge>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            class="shrink-0 text-muted-foreground hover:text-foreground"
+            :title="collapsed ? '展开侧边栏 (Ctrl+B)' : '折叠侧边栏 (Ctrl+B)'"
+            @click="toggleSidebar"
+          >
+            <PanelLeftOpen v-if="collapsed" class="size-4" />
+            <PanelLeftClose v-else class="size-4" />
+          </Button>
         </div>
 
         <Separator />
@@ -120,15 +158,22 @@ async function submitLogin() {
             :to="item.path"
             :variant="route.name === item.name ? 'secondary' : 'ghost'"
             size="sm"
-            class="w-full justify-start gap-2.5 px-3 font-medium"
-            :class="route.name === item.name ? 'text-foreground' : 'text-muted-foreground'"
+            :title="collapsed ? item.label : undefined"
+            class="w-full font-medium"
+            :class="[
+              collapsed ? 'justify-center px-0' : 'justify-start gap-2.5 px-3',
+              route.name === item.name ? 'text-foreground' : 'text-muted-foreground',
+            ]"
           >
             <component :is="item.icon" class="size-4 shrink-0" />
-            <span>{{ item.label }}</span>
+            <span v-if="!collapsed" class="truncate">{{ item.label }}</span>
           </Button>
         </nav>
 
-        <div class="px-3 py-2.5 text-center font-mono text-[10px] text-muted-foreground/70">
+        <div
+          v-if="!collapsed"
+          class="px-3 py-2.5 text-center font-mono text-[10px] text-muted-foreground/70"
+        >
           v{{ store.info?.version }}
         </div>
       </aside>

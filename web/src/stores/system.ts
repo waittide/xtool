@@ -15,6 +15,7 @@ const DEFAULT_PREFS: UiPreferences = {
   theme: 'system',
   locale: 'zh-CN',
   last_tool: 'home',
+  sidebar_collapsed: false,
   default_llm_provider: '',
   default_asr_provider: '',
   default_local_asr_model: 'sense-voice',

@@ -3,6 +3,8 @@ import {
   Check,
   FileText,
   FolderOpen,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   Plus,
@@ -43,6 +45,7 @@ const store = useSystemStore()
 const route = useRoute()
 
 const projects = ref<TranslateProjectSummary[]>([])
+const showProjectList = ref(true)
 const selectedId = ref<string | null>(null)
 const items = ref<TranslateItemView[]>([])
 const totalItems = ref(0)
@@ -312,13 +315,26 @@ function badgeVariantFor(
 <template>
   <div class="flex flex-1 overflow-hidden">
     <!-- Left Project Sidebar -->
-    <aside class="flex w-72 shrink-0 flex-col border-r border-border bg-card">
-      <div class="flex items-center justify-between border-b border-border px-4 py-3">
+    <aside
+      v-if="showProjectList"
+      class="flex w-60 shrink-0 flex-col border-r border-border bg-card"
+    >
+      <div class="flex items-center justify-between border-b border-border px-3.5 py-2.5">
         <h2 class="text-sm font-semibold">翻译工程</h2>
-        <Button size="xs" @click="showNewDialog = true">
-          <Plus class="size-3.5" />
-          <span>新建</span>
-        </Button>
+        <div class="flex items-center gap-1">
+          <Button size="xs" @click="showNewDialog = true">
+            <Plus class="size-3.5" />
+            <span>新建</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            title="收起工程列表"
+            @click="showProjectList = false"
+          >
+            <PanelLeftClose class="size-3.5" />
+          </Button>
+        </div>
       </div>
 
       <div class="flex-1 space-y-2 overflow-y-auto p-2.5">
@@ -361,21 +377,32 @@ function badgeVariantFor(
 
     <!-- Main Workbench -->
     <section v-if="selectedProject" class="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <header class="space-y-3 border-b border-border bg-card px-6 py-4">
+      <header class="space-y-3 border-b border-border bg-card px-5 py-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <h1 class="truncate text-lg font-semibold tracking-tight">{{ selectedProject.name }}</h1>
-              <Badge variant="outline" class="text-[10px] uppercase">{{ selectedProject.kind }}</Badge>
-              <Badge :variant="badgeVariantFor(selectedProject.run_status)" class="text-[10px]">
-                {{ selectedProject.run_status }}
-              </Badge>
+          <div class="flex min-w-0 items-center gap-2">
+            <Button
+              v-if="!showProjectList"
+              variant="outline"
+              size="icon-xs"
+              title="展开工程列表"
+              @click="showProjectList = true"
+            >
+              <PanelLeftOpen class="size-3.5" />
+            </Button>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <h1 class="truncate text-base font-semibold tracking-tight">{{ selectedProject.name }}</h1>
+                <Badge variant="outline" class="text-[10px] uppercase">{{ selectedProject.kind }}</Badge>
+                <Badge :variant="badgeVariantFor(selectedProject.run_status)" class="text-[10px]">
+                  {{ selectedProject.run_status }}
+                </Badge>
+              </div>
+              <p class="mt-0.5 text-xs text-muted-foreground">
+                {{ selectedProject.source_language }} → {{ selectedProject.target_language }} ·
+                成功 {{ selectedProject.counts.success }} · 失败 {{ selectedProject.counts.failure }} ·
+                待翻 {{ selectedProject.counts.waiting }} · Tokens {{ selectedProject.token_usage.input + selectedProject.token_usage.output }}
+              </p>
             </div>
-            <p class="mt-0.5 text-xs text-muted-foreground">
-              {{ selectedProject.source_language }} → {{ selectedProject.target_language }} ·
-              成功 {{ selectedProject.counts.success }} · 失败 {{ selectedProject.counts.failure }} ·
-              待翻 {{ selectedProject.counts.waiting }} · Tokens {{ selectedProject.token_usage.input + selectedProject.token_usage.output }}
-            </p>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">

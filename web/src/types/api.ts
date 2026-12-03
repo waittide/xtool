@@ -35,6 +35,7 @@ export interface UiPreferences {
   theme: 'system' | 'light' | 'dark'
   locale: 'zh-CN' | 'en'
   last_tool: string
+  sidebar_collapsed: boolean
   default_llm_provider: string
   default_asr_provider: string
   default_local_asr_model: string
