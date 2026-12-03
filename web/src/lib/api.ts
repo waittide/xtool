@@ -1,0 +1,370 @@
+import type {
+  AsrProviderConfig,
+  LanguageItem,
+  LlmConfig,
+  ModelsListResponse,
+  SubtitleExportMode,
+  SubtitleFormat,
+  SubtitleProject,
+  SubtitleProjectSummary,
+  SystemInfo,
+  ToolEventEnvelope,
+  TranscribeParams,
+  TranscriptSegment,
+  TranslateItemPage,
+  TranslateProjectConfig,
+  TranslateProjectSummary,
+  UiPreferences,
+  SpeakerInfo,
+} from '@/types/api'
+
+let sessionToken: string | null = null
+
+export function setSessionToken(token: string | null) {
+  sessionToken = token
+}
+
+export function getSessionToken(): string | null {
+  return sessionToken
+}
+
+export class ApiClientError extends Error {
+  status: number
+  code: string
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  if (sessionToken && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${sessionToken}`)
+  }
+  if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
+  }
+
+  const resp = await fetch(path, {
+    ...init,
+    headers,
+    credentials: 'same-origin',
+    cache: 'no-store',
+  })
+
+  if (!resp.ok) {
+    let code = 'request_failed'
+    let message = `HTTP ${resp.status}`
+    try {
+      const data = (await resp.json()) as { error?: { code?: string; message?: string } }
+      if (data?.error?.code) code = data.error.code
+      if (data?.error?.message) message = data.error.message
+    } catch {
+      // ignore non-json error body
+    }
+    throw new ApiClientError(resp.status, code, message)
+  }
+
+  if (resp.status === 204) {
+    return undefined as T
+  }
+  return (await resp.json()) as T
+}
+
+export function appendAuthQuery(url: string): string {
+  if (!sessionToken) return url
+  const sep = url.includes('?') ? '&' : '?'
+  return `${url}${sep}token=${encodeURIComponent(sessionToken)}`
+}
+
+export const api = {
+  // System & Auth
+  systemInfo: () => request<SystemInfo>('/api/system/info'),
+  bootstrapDesktop: (token: string) =>
+    request<{ authenticated: boolean; token: string }>('/api/system/bootstrap', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
+  login: (password: string) =>
+    request<{ authenticated: boolean; token: string }>('/api/system/login', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    }),
+  logout: () => request<void>('/api/system/logout', { method: 'POST' }),
+  languages: () => request<LanguageItem[]>('/api/system/languages'),
+  getPreferences: () => request<UiPreferences>('/api/system/preferences'),
+  updatePreferences: (prefs: UiPreferences) =>
+    request<UiPreferences>('/api/system/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(prefs),
+    }),
+
+  // Providers
+  listLlmProviders: () => request<Record<string, LlmConfig>>('/api/system/providers/llm'),
+  upsertLlmProvider: (name: string, cfg: LlmConfig) =>
+    request<Record<string, LlmConfig>>(`/api/system/providers/llm/${encodeURIComponent(name)}`, {
+      method: 'PUT',
+      body: JSON.stringify(cfg),
+    }),
+  deleteLlmProvider: (name: string) =>
+    request<Record<string, LlmConfig>>(`/api/system/providers/llm/${encodeURIComponent(name)}`, {
+      method: 'DELETE',
+    }),
+  fetchLlmModels: (name: string) =>
+    request<{ models: string[] }>(`/api/system/providers/llm/${encodeURIComponent(name)}/models`, {
+      method: 'POST',
+    }),
+
+  listAsrProviders: () => request<Record<string, AsrProviderConfig>>('/api/system/providers/asr'),
+  upsertAsrProvider: (name: string, cfg: AsrProviderConfig) =>
+    request<Record<string, AsrProviderConfig>>(
+      `/api/system/providers/asr/${encodeURIComponent(name)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(cfg),
+      },
+    ),
+  deleteAsrProvider: (name: string) =>
+    request<Record<string, AsrProviderConfig>>(
+      `/api/system/providers/asr/${encodeURIComponent(name)}`,
+      {
+        method: 'DELETE',
+      },
+    ),
+  testAsrProvider: (name: string) =>
+    request<{ ok: boolean; detail: string }>(
+      `/api/system/providers/asr/${encodeURIComponent(name)}/test`,
+      { method: 'POST' },
+    ),
+
+  // Translate
+  listTranslateProjects: () => request<TranslateProjectSummary[]>('/api/translate/projects'),
+  getTranslateProject: (id: string) =>
+    request<TranslateProjectSummary>(`/api/translate/projects/${encodeURIComponent(id)}`),
+  uploadTranslateProject: (form: FormData) =>
+    request<TranslateProjectSummary>('/api/translate/projects/upload', {
+      method: 'POST',
+      body: form,
+    }),
+  importTranslateLocalPath: (payload: {
+    path: string
+    name?: string
+    source_language: string
+    target_language: string
+    config: TranslateProjectConfig
+  }) =>
+    request<TranslateProjectSummary>('/api/translate/projects/from-local-path', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteTranslateProject: (id: string) =>
+    request<void>(`/api/translate/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  updateTranslateConfig: (
+    id: string,
+    payload: {
+      config: TranslateProjectConfig
+      source_language?: string
+      target_language?: string
+    },
+  ) =>
+    request<TranslateProjectSummary>(`/api/translate/projects/${encodeURIComponent(id)}/config`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  startTranslate: (id: string) =>
+    request<TranslateProjectSummary>(`/api/translate/projects/${encodeURIComponent(id)}/start`, {
+      method: 'POST',
+    }),
+  pauseTranslate: (id: string) =>
+    request<{ paused: boolean }>(`/api/translate/projects/${encodeURIComponent(id)}/pause`, {
+      method: 'POST',
+    }),
+  retryFailedTranslate: (id: string) =>
+    request<{ requeued: number }>(
+      `/api/translate/projects/${encodeURIComponent(id)}/retry-failed`,
+      { method: 'POST' },
+    ),
+  queryTranslateItems: (
+    id: string,
+    params: { status?: string; file?: string; q?: string; offset?: number; limit?: number },
+  ) => {
+    const sp = new URLSearchParams()
+    if (params.status) sp.set('status', params.status)
+    if (params.file) sp.set('file', params.file)
+    if (params.q) sp.set('q', params.q)
+    if (params.offset != null) sp.set('offset', String(params.offset))
+    if (params.limit != null) sp.set('limit', String(params.limit))
+    return request<TranslateItemPage>(
+      `/api/translate/projects/${encodeURIComponent(id)}/items?${sp.toString()}`,
+    )
+  },
+  updateTranslateItem: (id: string, file: string, line: number, target: string) =>
+    request<void>(`/api/translate/projects/${encodeURIComponent(id)}/items`, {
+      method: 'PATCH',
+      body: JSON.stringify({ file, line, target }),
+    }),
+  translateExportUrl: (id: string, format: SubtitleFormat, mode: SubtitleExportMode) =>
+    appendAuthQuery(
+      `/api/translate/projects/${encodeURIComponent(id)}/export?format=${format}&mode=${mode}`,
+    ),
+
+  // Subtitle
+  listSubtitleProjects: () => request<SubtitleProjectSummary[]>('/api/subtitle/projects'),
+  getSubtitleProject: (id: string) =>
+    request<SubtitleProject>(`/api/subtitle/projects/${encodeURIComponent(id)}`),
+  uploadSubtitleProject: (form: FormData) =>
+    request<SubtitleProject>('/api/subtitle/projects/upload', {
+      method: 'POST',
+      body: form,
+    }),
+  importSubtitleLocalPath: (path: string, name?: string) =>
+    request<SubtitleProject>('/api/subtitle/projects/from-local-path', {
+      method: 'POST',
+      body: JSON.stringify({ path, name }),
+    }),
+  deleteSubtitleProject: (id: string) =>
+    request<void>(`/api/subtitle/projects/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  subtitleMediaUrl: (id: string) =>
+    appendAuthQuery(`/api/subtitle/projects/${encodeURIComponent(id)}/media`),
+  startTranscribe: (id: string, params: TranscribeParams) =>
+    request<SubtitleProjectSummary>(`/api/subtitle/projects/${encodeURIComponent(id)}/transcribe`, {
+      method: 'POST',
+      body: JSON.stringify(params),
+    }),
+  cancelTranscribe: (id: string) =>
+    request<{ cancelled: boolean }>(`/api/subtitle/projects/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+    }),
+  updateSubtitleSegments: (
+    id: string,
+    segments: TranscriptSegment[],
+    speakers?: SpeakerInfo[],
+  ) =>
+    request<SubtitleProject>(`/api/subtitle/projects/${encodeURIComponent(id)}/segments`, {
+      method: 'PUT',
+      body: JSON.stringify({ segments, speakers }),
+    }),
+  subtitleExportUrl: (id: string, format: SubtitleFormat, mode: SubtitleExportMode) =>
+    appendAuthQuery(
+      `/api/subtitle/projects/${encodeURIComponent(id)}/export?format=${format}&mode=${mode}`,
+    ),
+  sendSubtitleToTranslate: (
+    id: string,
+    payload: { source_language?: string; target_language: string; provider: string },
+  ) =>
+    request<TranslateProjectSummary>(
+      `/api/subtitle/projects/${encodeURIComponent(id)}/send-to-translate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      },
+    ),
+  syncSubtitleFromTranslate: (id: string) =>
+    request<SubtitleProject>(`/api/subtitle/projects/${encodeURIComponent(id)}/sync-translate`, {
+      method: 'POST',
+    }),
+
+  // Models
+  listModels: () => request<ModelsListResponse>('/api/subtitle/models'),
+  downloadModel: (id: string) =>
+    request<void>(`/api/subtitle/models/${encodeURIComponent(id)}/download`, { method: 'POST' }),
+  cancelModelDownload: (id: string) =>
+    request<{ cancelled: boolean }>(`/api/subtitle/models/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+    }),
+  deleteModel: (id: string) =>
+    request<{ deleted: boolean }>(`/api/subtitle/models/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+}
+
+type EventListener = (ev: ToolEventEnvelope) => void
+
+class SseHub {
+  private es: EventSource | null = null
+  private listeners = new Set<EventListener>()
+  private reconnectTimer: number | null = null
+
+  connect() {
+    if (this.es) return
+    const url = appendAuthQuery('/api/system/events')
+    const es = new EventSource(url)
+    const handle = (e: MessageEvent) => {
+      try {
+        const parsed = JSON.parse(e.data) as ToolEventEnvelope
+        for (const fn of this.listeners) fn(parsed)
+      } catch {
+        // ignore heartbeat/invalid
+      }
+    }
+    es.addEventListener('translate', handle)
+    es.addEventListener('subtitle', handle)
+    es.addEventListener('system', handle)
+    es.onerror = () => {
+      es.close()
+      this.es = null
+      if (this.reconnectTimer == null) {
+        this.reconnectTimer = window.setTimeout(() => {
+          this.reconnectTimer = null
+          this.connect()
+        }, 3000)
+      }
+    }
+    this.es = es
+  }
+
+  disconnect() {
+    if (this.reconnectTimer != null) {
+      window.clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+    if (this.es) {
+      this.es.close()
+      this.es = null
+    }
+  }
+
+  subscribe(fn: EventListener): () => void {
+    this.listeners.add(fn)
+    return () => {
+      this.listeners.delete(fn)
+    }
+  }
+}
+
+export const sseHub = new SseHub()
+
+export function formatTimeMs(ms: number): string {
+  const totalSec = Math.floor(Math.max(0, ms) / 1000)
+  const h = Math.floor(totalSec / 3600)
+  const m = Math.floor((totalSec % 3600) / 60)
+  const s = totalSec % 60
+  const rem = Math.floor(Math.max(0, ms) % 1000)
+  const pad2 = (n: number) => String(n).padStart(2, '0')
+  const pad3 = (n: number) => String(n).padStart(3, '0')
+  return `${pad2(h)}:${pad2(m)}:${pad2(s)}.${pad3(rem)}`
+}
+
+export function parseTimeInputMs(raw: string): number | null {
+  const clean = raw.trim().replace(',', '.')
+  const [hms, frac] = clean.split('.')
+  const parts = hms.split(':').map((p) => Number(p))
+  if (parts.some((n) => Number.isNaN(n) || n < 0)) return null
+  let h = 0
+  let m = 0
+  let s = 0
+  if (parts.length === 3) {
+    ;[h, m, s] = parts
+  } else if (parts.length === 2) {
+    ;[m, s] = parts
+  } else if (parts.length === 1) {
+    s = parts[0]
+  } else {
+    return null
+  }
+  const ms = frac ? Number(frac.padEnd(3, '0').slice(0, 3)) : 0
+  if (Number.isNaN(ms)) return null
+  return h * 3600_000 + m * 60_000 + s * 1000 + ms
+}
