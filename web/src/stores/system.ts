@@ -6,6 +6,7 @@ import type {
   AsrProviderConfig,
   LanguageItem,
   LlmConfig,
+  LlmSourceConfig,
   ModelInfoView,
   SystemInfo,
   UiPreferences,
@@ -35,6 +36,7 @@ export const useSystemStore = defineStore('system', () => {
   const info = ref<SystemInfo | null>(null)
   const preferences = ref<UiPreferences>({ ...DEFAULT_PREFS })
   const languages = ref<LanguageItem[]>([])
+  const llmSources = ref<Record<string, LlmSourceConfig>>({})
   const llmProviders = ref<Record<string, LlmConfig>>({})
   const asrProviders = ref<Record<string, AsrProviderConfig>>({})
   const models = ref<ModelInfoView[]>([])
@@ -102,15 +104,17 @@ export const useSystemStore = defineStore('system', () => {
   }
 
   async function loadAuthedBootstrapData() {
-    const [prefs, langs, llms, asrs, modelRes] = await Promise.all([
+    const [prefs, langs, sources, llms, asrs, modelRes] = await Promise.all([
       api.getPreferences(),
       api.languages(),
+      api.listLlmSources(),
       api.listLlmProviders(),
       api.listAsrProviders(),
       api.listModels(),
     ])
     preferences.value = prefs
     languages.value = langs
+    llmSources.value = sources
     llmProviders.value = llms
     asrProviders.value = asrs
     models.value = modelRes.models
@@ -168,7 +172,12 @@ export const useSystemStore = defineStore('system', () => {
   }
 
   async function refreshProviders() {
-    const [llms, asrs] = await Promise.all([api.listLlmProviders(), api.listAsrProviders()])
+    const [sources, llms, asrs] = await Promise.all([
+      api.listLlmSources(),
+      api.listLlmProviders(),
+      api.listAsrProviders(),
+    ])
+    llmSources.value = sources
     llmProviders.value = llms
     asrProviders.value = asrs
   }
@@ -185,6 +194,7 @@ export const useSystemStore = defineStore('system', () => {
     info,
     preferences,
     languages,
+    llmSources,
     llmProviders,
     asrProviders,
     models,

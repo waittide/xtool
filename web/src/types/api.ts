@@ -49,11 +49,21 @@ export interface LanguageItem {
   name: string
 }
 
+export interface LlmSourceConfig {
+  api_style: ApiStyle
+  base_url: string
+  api_key: string
+  temperature?: number | null
+  top_p?: number | null
+  top_k?: number | null
+}
+
 export interface LlmConfig {
   api_style: ApiStyle
   base_url: string
   api_key: string
   model: string
+  source_id?: string | null
   temperature?: number | null
   top_p?: number | null
   top_k?: number | null

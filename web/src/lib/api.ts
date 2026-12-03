@@ -1,8 +1,10 @@
 import type {
+  ApiStyle,
   AsrProviderConfig,
   ExtractTrackRequest,
   LanguageItem,
   LlmConfig,
+  LlmSourceConfig,
   ModelsListResponse,
   OcrParams,
   SubtitleExportMode,
@@ -103,8 +105,43 @@ export const api = {
       body: JSON.stringify(prefs),
     }),
 
-  // Providers
+  // Providers (AstrBot-style Sources + Model Instances)
+  listLlmSources: () => request<Record<string, LlmSourceConfig>>('/api/system/providers/llm-sources'),
+  upsertLlmSource: (id: string, cfg: LlmSourceConfig) =>
+    request<{ sources: Record<string, LlmSourceConfig>; providers: Record<string, LlmConfig> }>(
+      `/api/system/providers/llm-sources/${encodeURIComponent(id)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(cfg),
+      },
+    ),
+  deleteLlmSource: (id: string) =>
+    request<{ sources: Record<string, LlmSourceConfig>; providers: Record<string, LlmConfig> }>(
+      `/api/system/providers/llm-sources/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    ),
+  probeLlmSourceModels: (payload: { api_style: ApiStyle; base_url: string; api_key: string }) =>
+    request<{ models: string[] }>('/api/system/providers/llm-sources/probe-models', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   listLlmProviders: () => request<Record<string, LlmConfig>>('/api/system/providers/llm'),
+  upsertLlmInstance: (id: string, config: LlmConfig) =>
+    request<Record<string, LlmConfig>>('/api/system/providers/llm/instance', {
+      method: 'POST',
+      body: JSON.stringify({ id, config }),
+    }),
+  deleteLlmInstance: (id: string) =>
+    request<Record<string, LlmConfig>>('/api/system/providers/llm/instance/delete', {
+      method: 'POST',
+      body: JSON.stringify({ id }),
+    }),
+  testLlmInstance: (id: string) =>
+    request<{ ok: boolean; latency_ms: number; detail: string }>('/api/system/providers/llm/test', {
+      method: 'POST',
+      body: JSON.stringify({ id }),
+    }),
   upsertLlmProvider: (name: string, cfg: LlmConfig) =>
     request<Record<string, LlmConfig>>(`/api/system/providers/llm/${encodeURIComponent(name)}`, {
       method: 'PUT',
