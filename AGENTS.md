@@ -16,7 +16,7 @@
 
 - **UI 组件库**：`web/src/views/` 与业务组件统一使用 `@/components/ui`（基于 Reka UI / shadcn-vue），禁止在视图中使用原生 `<select>`、`<button>`、`<textarea>`、`<input >`（隐藏的文件选择 `<input type="file" class="hidden">` 例外）。
 - **国际化（i18n）**：所有面向用户的界面文案与状态提示均需通过 `vue-i18n`（`web/src/i18n/index.ts`）同时维护 `zh-CN` 与 `en`。
-- **桌面/Web 统一架构**：业务逻辑统一在 Axum 后端（`xtool-server`）实现并通过 `rust-embed` 内嵌 `web/dist`；修改前端后需重新构建 `web/dist` 再编译/重启 `xtool-server`。
+- **桌面/Web 统一架构**：业务逻辑统一在 Axum 网关库（`xtool-server`）实现并通过 `rust-embed` 内嵌 `web/dist`，CLI 入口为 `crates/xtool`（`xtool serve`）；修改前端后需重新构建 `web/dist` 再编译/重启 `xtool`。
 
 ## 提交与验证规范
 

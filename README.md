@@ -14,7 +14,8 @@ xtool/
 │   ├── xtool-subtitle/      # 字幕与语音转写（媒体流、云端 ASR、本地模型清单与下载、编辑与翻译联动）
 │   ├── xtool-asr-engine/    # 纯 Rust 本地离线 ONNX ASR 多引擎（SenseVoice / Parakeet / Canary / Moonshine / OmniASR + Silero VAD，零 cmake）
 │   ├── xtool-diarize/       # 纯 Rust 说话人分离（Sortformer / Pyannote + 纯 Rust realfft Kaldi fbank，零 cmake）
-│   └── xtool-server/        # 统一 Axum 服务 + CLI + rust-embed 内嵌前端（Web 部署单二进制）
+│   ├── xtool-server/        # 统一 Axum 网关库 + rust-embed 内嵌前端（供 CLI 与桌面端共用）
+│   └── xtool/               # 命令行入口（`xtool serve` 启动网关服务）
 ├── apps/
 │   └── xtool-app/           # Tauri v2 桌面客户端（127.0.0.1:0 本地网关 + 升级自动清 WebView 缓存 + 原生文件选择器）
 └── web/                     # Vue 3 + TypeScript + Vite + Tailwind CSS v4 + shadcn-vue (Reka UI) + Pinia + vue-i18n
@@ -49,21 +50,26 @@ pnpm --dir web install
 pnpm --dir web run build
 ```
 
-### 2. 运行 Web 服务（`xtool-server`）
+### 2. 运行 Web 网关服务（`xtool serve`）
 
 ```bash
-# 默认已开启纯 Rust 本地 ONNX ASR + 说话人分离（零 cmake 依赖）
-cargo run -p xtool-server -- --bind 127.0.0.1:8092 --data-dir ./data
+# 默认监听 127.0.0.1:8092（数据目录 ./data，已开启纯 Rust 本地 ONNX ASR + OCR）
+cargo run -p xtool -- serve
 
-# 监听非回环地址时必须指定密码
-cargo run -p xtool-server -- --bind 0.0.0.0:8092 --password "your-secret" --data-dir ./data
+# 指定监听地址
+cargo run -p xtool -- serve --bind 127.0.0.1:8092
+
+# 监听非回环地址前，需在 ./data/config.toml 中配置 [server] password = "your-secret"
+cargo run -p xtool -- serve --bind 0.0.0.0:8092
 
 # 精简 Web 模式（关闭本地 ONNX 推理，仅保留云端 ASR + 翻译）
-cargo build --release -p xtool-server --no-default-features
+cargo build --release -p xtool --no-default-features
 
 # 平台硬件加速预设: --features mac-aarch | mac-x86_64 | windows | linux | cuda
-cargo build --release -p xtool-server --features mac-aarch
+cargo build --release -p xtool --features mac-aarch
 ```
+
+> 可选的服务端扩展配置（如 `password`、`ffmpeg_bin`、`web_dir`、`cors_allow_origins`）均在 `./data/config.toml` 的 `[server]` 段中配置。
 
 ### 3. 构建 / 运行桌面客户端（`apps/xtool-app`）
 

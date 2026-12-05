@@ -1,4 +1,4 @@
-//! Unified Axum server library shared between standalone Web deployment (`xtool-server`)
+//! Unified Axum server library shared between the `xtool serve` CLI gateway
 //! and Tauri v2 desktop loopback gateway (`xtool-app`).
 
 pub mod routes;

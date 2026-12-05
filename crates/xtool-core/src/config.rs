@@ -87,9 +87,35 @@ impl Default for UiPreferences {
     }
 }
 
+/// Optional `[server]` section in `<data_dir>/config.toml` for `xtool serve`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ServerFileConfig {
+    /// Optional access password (required when binding a non-loopback address)
+    pub password: Option<String>,
+    /// Path or binary name for ffmpeg
+    pub ffmpeg_bin: String,
+    /// Optional external frontend dist directory overriding embedded assets
+    pub web_dir: Option<PathBuf>,
+    /// Explicit allowed CORS origins (cross-origin requests are denied by default)
+    pub cors_allow_origins: Vec<String>,
+}
+
+impl Default for ServerFileConfig {
+    fn default() -> Self {
+        Self {
+            password: None,
+            ffmpeg_bin: "ffmpeg".to_string(),
+            web_dir: None,
+            cors_allow_origins: Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(default)]
 pub struct AppConfig {
+    pub server: ServerFileConfig,
     pub llm_sources: BTreeMap<String, LlmSourceConfig>,
     pub llm_providers: BTreeMap<String, LlmConfig>,
     pub asr_providers: BTreeMap<String, AsrProviderConfig>,
@@ -148,9 +174,13 @@ mod tests {
 
         let empty = AppConfig::load_or_default(&path).unwrap();
         assert!(empty.llm_providers.is_empty());
+        assert_eq!(empty.server.ffmpeg_bin, "ffmpeg");
+        assert!(empty.server.password.is_none());
         assert_eq!(empty.preferences.subtitle_export_mode, "source_then_target");
 
         let mut cfg = empty;
+        cfg.server.password = Some("secret-pass".into());
+        cfg.server.cors_allow_origins = vec!["https://example.com".into()];
         cfg.llm_providers.insert(
             "openai".into(),
             LlmConfig {
@@ -178,6 +208,11 @@ mod tests {
         cfg.save(&path).unwrap();
 
         let reloaded = AppConfig::load_or_default(&path).unwrap();
+        assert_eq!(reloaded.server.password.as_deref(), Some("secret-pass"));
+        assert_eq!(
+            reloaded.server.cors_allow_origins,
+            vec!["https://example.com"]
+        );
         assert_eq!(reloaded.llm_providers["openai"].model, "gpt-4o-mini");
         assert_eq!(reloaded.asr_providers["whisper-api"].model, "whisper-1");
         assert_eq!(reloaded.preferences.theme, "dark");
